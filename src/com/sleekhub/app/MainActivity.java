@@ -2,6 +2,9 @@ package com.sleekhub.app;
 import android.Manifest;
 import android.app.*;
 import android.content.*;
+import android.provider.MediaStore;
+import android.os.Environment;
+import android.content.ContentValues;
 import android.content.pm.*;
 import android.graphics.*;
 import android.graphics.drawable.*;
@@ -573,9 +576,37 @@ public class MainActivity extends Activity {
         new Thread(()->{try{File out=new File(getCacheDir(),"sleek-wear.apk");download(w.apkUrl,out);
             if(w.sha256!=null&&!w.sha256.isEmpty()&&!sha256(out).equalsIgnoreCase(w.sha256.trim()))
                 throw new Exception("Hash mismatch — blocked");
+            // First install is chicken-and-egg: Data Layer channels only reach
+            // the same app already on the watch. Always save a copy to
+            // Downloads first so a failed transfer still leaves a usable APK
+            // to sideload once; after that, updates flow over the channel.
+            String saved=saveToDownloads(out,"sleek-wear-v"+w.version+".apk");
             runOnUiThread(()->WearLink.sendStream(this,"/sleek/apk/"+WearLink.enc("sleek-wear-v"+w.version+".apk"),
-                null,out,m->{toast(m);notify("Sleek Wear",m);}));
-        }catch(Throwable e){runOnUiThread(()->toast("Wear update failed: "+e.getMessage()));}}).start();}
+                null,out,m->{
+                    if(m.startsWith("Sent")){toast(m+" — confirm install on watch");notify("Sleek Wear",m);}
+                    else{String msg="Watch transfer didn't go through ("+m+"). "
+                        +(saved!=null?"Saved "+saved+" — sideload it to the watch once (Wear Installer / adb), then Hub updates it directly."
+                                       :"Check the watch is connected, then retry.");
+                        toast(msg);notify("Sleek Wear",msg);}}));
+        }catch(Throwable e){runOnUiThread(()->toast("Wear download failed: "+e.getMessage()+" — check connection and retry"));}}).start();}
+    String saveToDownloads(File src,String name){
+        try{
+            if(Build.VERSION.SDK_INT>=29){
+                ContentValues cv=new ContentValues();
+                cv.put(MediaStore.Downloads.DISPLAY_NAME,name);
+                cv.put(MediaStore.Downloads.MIME_TYPE,"application/vnd.android.package-archive");
+                Uri uri=getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,cv);
+                if(uri==null)return null;
+                OutputStream os=getContentResolver().openOutputStream(uri);
+                InputStream is=new FileInputStream(src);byte[] b=new byte[16384];int n;
+                while((n=is.read(b))>0)os.write(b,0,n);os.close();is.close();
+                return "Downloads/"+name;
+            }
+            File dst=new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),name);
+            InputStream is=new FileInputStream(src);OutputStream os=new FileOutputStream(dst);
+            byte[] b=new byte[16384];int n;while((n=is.read(b))>0)os.write(b,0,n);
+            os.close();is.close();return "Downloads/"+name;
+        }catch(Throwable e){return null;}}
     String wearStatus="Checking watch…";
     void renderWear(){
         header("Wear","Watch companion, files + installs");

@@ -1,3 +1,14 @@
+# Sleek Hub v0.3.5 — release notes
+
+- **Wear download fix** — first Wear install could fail with no usable
+  result: Data Layer channels only reach the same app already on the
+  watch, so a fresh watch never receives the APK. Hub now always saves
+  the downloaded Wear APK to Downloads first; if the watch transfer
+  doesn't go through, it says so plainly and points to the saved file
+  to sideload once (Wear Installer / adb). After that first install,
+  Hub updates Sleek Wear directly over the channel. Download failures
+  now report as download failures with a retry hint.
+
 # Sleek Hub v0.3.4 — release notes
 
 - **Installed + icon detection** — Apps tab summary counts installed Sleek

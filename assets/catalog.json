@@ -69,12 +69,12 @@
   {
    "name": "Sleek Hub",
    "pkg": "com.sleekhub.app",
-   "version": "0.3.4",
-   "code": 304,
+   "version": "0.3.5",
+   "code": 305,
    "desc": "Install + update all Sleek apps",
-   "changelog": "v0.3.4: installed Sleek apps + icon detection (drawer shown/hidden, Hub home shortcuts, default launcher); hide/show drawer icon via root pm disable/enable (reversible), remove Hub pinned shortcut, app-info route; honest limits for launcher-placed home icons",
-   "apkUrl": "https://example.com/hub/apks/sleek-hub-v0.3.4.apk",
-   "sha256": "91df137dbe2c3e20bff59b7a0db8307fee5b0b17801f294e2a9a8a12c8162c8a",
+   "changelog": "v0.3.5: Wear download fix \u2014 saves Wear APK to Downloads, plain failure message + sideload-once path when watch transfer cannot reach a fresh watch",
+   "apkUrl": "https://example.com/hub/apks/sleek-hub-v0.3.5.apk",
+   "sha256": "7d9f83731bb748c1b4a7d4f0310858a67a70a657e13463348cda13d9d86a04e2",
    "size": "485 KB"
   },
   {
