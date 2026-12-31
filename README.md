@@ -1,4 +1,4 @@
-# Sleek Hub v0.1.0
+# Sleek Hub v0.1.1
 
 One hub for every Sleek app: install, update (one by one or all), open, uninstall,
 version detection, and a Bugs & Suggestions tab. Clean dark-glass Sleek theme,
@@ -9,6 +9,10 @@ ticking "Add icon to home screen after install" on an app's install sheet —
 per app, per install.
 
 ## Updating
+
+Settings toggle: **Auto** (Hub checks, downloads and starts installing updates;
+Android may still ask you to confirm each install) or **Manual** (Hub checks
+and tells you; nothing downloads until you tap Update).
 
 Hub reads a JSON manifest catalog. Bundled catalog ships in `assets/catalog.json`;
 set your own manifest URL in Settings and Hub fetches + caches it, compares

@@ -26,7 +26,12 @@ public class MainActivity extends Activity {
     LinearLayout content, dock;
     String tab="Home";
     boolean busy=false;
+    static final String DEFAULT_MANIFEST="https://example.com/hub/catalog.json";
+    String manifestUrl(){String u=prefs.getString("manifestUrl","").trim();return u.isEmpty()?DEFAULT_MANIFEST:u;}
+    BroadcastReceiver resultReceiver;
     ArrayDeque<App> updateQueue=new ArrayDeque<>();
+    Set<String> autoTried=new HashSet<>();
+    boolean autoMode(){return prefs.getString("updateMode","manual").equals("auto");}
 
     static class App{String name,pkg,version,desc,changelog,apkUrl,sha256,size; long code;
         App(JSONObject o){name=o.optString("name");pkg=o.optString("pkg");version=o.optString("version");
@@ -76,9 +81,16 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams dlp=new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT,Gravity.BOTTOM);
         dlp.setMargins(dp(16),0,dp(16),dp(16));root.addView(dock,dlp);
         setContentView(root);
+        resultReceiver=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){
+            busy=false;render();
+            if(!updateQueue.isEmpty())nextInQueue();
+            else if(prefs.getBoolean("autocheck",true))refresh(false);}};
+        if(Build.VERSION.SDK_INT>=33)registerReceiver(resultReceiver,new IntentFilter("com.sleekhub.INSTALL_RESULT"),Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(resultReceiver,new IntentFilter("com.sleekhub.INSTALL_RESULT"));
         render();
-        if(prefs.getBoolean("autocheck",true)&&!prefs.getString("manifestUrl","").isEmpty())refresh(false);
+        if(prefs.getBoolean("autocheck",true))refresh(false);
     }
+    @Override protected void onDestroy(){try{if(resultReceiver!=null)unregisterReceiver(resultReceiver);}catch(Exception ignored){}super.onDestroy();}
     @Override protected void onResume(){super.onResume();if(content!=null)render();}
 
     void loadCatalog(){
@@ -119,7 +131,7 @@ public class MainActivity extends Activity {
         LinearLayout hero=card();
         int up=updateCount();
         hero.addView(tv(up>0?up+" update"+(up==1?"":"s")+" ready":"Everything up to date",20,TEXT));
-        TextView sub=tv(apps.size()+" apps in catalog · tap an app for details",13,MUTED);
+        TextView sub=tv(apps.size()+" apps in catalog · "+(autoMode()?"Auto updates on":"Manual updates")+" · tap an app for details",13,MUTED);
         sub.setPadding(0,dp(4),0,dp(12));hero.addView(sub);
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
         Button all=btn("Update all",true);all.setEnabled(up>0&&!busy);
@@ -200,7 +212,9 @@ public class MainActivity extends Activity {
     void uninstall(App a){try{startActivity(new Intent(Intent.ACTION_DELETE,Uri.parse("package:"+a.pkg)));}
         catch(Exception e){toast("Couldn't open uninstaller");}}
 
-    void updateAll(){updateQueue.clear();for(App a:apps)if(hasUpdate(a))updateQueue.add(a);
+    void updateAll(){updateQueue.clear();App self=null;
+        for(App a:apps)if(hasUpdate(a)){if(a.pkg.equals(getPackageName()))self=a;else updateQueue.add(a);}
+        if(self!=null)updateQueue.add(self); // self-update last: it restarts Hub
         if(updateQueue.isEmpty()){toast("Nothing to update");return;}
         toast(updateQueue.size()+" update(s) queued");nextInQueue();}
     void nextInQueue(){App a=updateQueue.poll();if(a!=null)install(a,false);}
@@ -234,7 +248,7 @@ public class MainActivity extends Activity {
     void download(String url,File out)throws Exception{
         HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
         c.setConnectTimeout(15000);c.setReadTimeout(60000);
-        c.setRequestProperty("User-Agent","SleekHub/0.1.0");
+        c.setRequestProperty("User-Agent","SleekHub/0.1.1");
         if(c.getResponseCode()/100!=2)throw new Exception("HTTP "+c.getResponseCode());
         InputStream in=c.getInputStream();FileOutputStream fos=new FileOutputStream(out);
         byte[] buf=new byte[16384];int n;while((n=in.read(buf))>0)fos.write(buf,0,n);
@@ -260,13 +274,11 @@ public class MainActivity extends Activity {
         PendingIntent pending=PendingIntent.getBroadcast(this,sid,intent,
             PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=31?PendingIntent.FLAG_MUTABLE:0));
         session.commit(pending.getIntentSender());session.close();
-        busy=false; // system prompt takes over; queue continues on next tap/refresh
+        // busy stays true until InstallReceiver reports the result, then queue continues
     }
 
     void refresh(boolean manual){
-        String url=prefs.getString("manifestUrl","");
-        if(url.isEmpty()){if(manual)toast("No manifest URL set — bundled catalog shown. Add one in Settings.");
-            render();return;}
+        String url=manifestUrl();
         if(manual)toast("Checking for updates…");
         new Thread(()->{try{
             HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
@@ -280,7 +292,12 @@ public class MainActivity extends Activity {
             runOnUiThread(()->{parseCatalog(json);render();
                 int up=updateCount();
                 if(manual)toast(up>0?up+" update(s) ready":"Everything up to date");
-                if(up>0)notify("Sleek Hub",up+" update(s) ready");});
+                if(up>0)notify("Sleek Hub",up+" update(s) ready");
+                if(autoMode()&&up>0&&!busy){
+                    boolean fresh=false;
+                    for(App a:apps)if(hasUpdate(a)&&autoTried.add(a.pkg+"@"+a.code))fresh=true;
+                    if(fresh){toast("Auto-updating "+up+" app(s)…");updateAll();}
+                }});
         }catch(Exception e){runOnUiThread(()->{if(manual)toast("Refresh failed: "+e.getMessage());});}}).start();
     }
 
@@ -334,7 +351,7 @@ public class MainActivity extends Activity {
         header("Settings","Manifest, checks, notifications");
         LinearLayout c=card();
         c.addView(tv("Update manifest URL",16,TEXT));
-        TextView hint=tv("JSON catalog Hub checks for new versions + APK links. Empty = bundled catalog.",13,MUTED);
+        TextView hint=tv("JSON catalog Hub checks for new versions + APK links. Empty = Sleek default catalog.",13,MUTED);
         hint.setPadding(0,dp(4),0,dp(10));c.addView(hint);
         EditText url=new EditText(this);url.setHint("https://example.com/sleek-manifest.json");
         url.setText(prefs.getString("manifestUrl",""));url.setTextColor(TEXT);url.setHintTextColor(MUTED);
@@ -346,6 +363,18 @@ public class MainActivity extends Activity {
         slp.setMargins(0,dp(12),0,0);save.setLayoutParams(slp);c.addView(save);
         save.setOnClickListener(v->{prefs.edit().putString("manifestUrl",url.getText().toString().trim()).apply();
             toast("Saved");refresh(true);});
+        LinearLayout cm=card();
+        cm.addView(tv("Updates",16,TEXT));
+        TextView mh=tv(autoMode()?"Auto: Hub checks, downloads and starts installing updates itself. Android may still ask you to confirm each install."
+            :"Manual: Hub checks and tells you, but nothing downloads until you tap Update.",13,MUTED);
+        mh.setPadding(0,dp(4),0,dp(10));cm.addView(mh);
+        LinearLayout mrow=new LinearLayout(this);mrow.setOrientation(LinearLayout.HORIZONTAL);
+        Button man=btn("Manual",!autoMode()),aut=btn("Auto",autoMode());
+        man.setOnClickListener(v->{prefs.edit().putString("updateMode","manual").apply();toast("Manual updates");render();});
+        aut.setOnClickListener(v->{prefs.edit().putString("updateMode","auto").apply();toast("Auto updates on");render();refresh(true);});
+        mrow.addView(man,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
+        LinearLayout.LayoutParams mlp=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1);
+        mlp.setMargins(dp(8),0,0,0);mrow.addView(aut,mlp);cm.addView(mrow);
         LinearLayout c2=card();
         c2.addView(switchRow("Auto-check on open","autocheck",true));
         c2.addView(switchRow("Notify on updates + installs","notify",true));
@@ -355,7 +384,7 @@ public class MainActivity extends Activity {
         t.setPadding(0,dp(6),0,0);c3.addView(t);
         LinearLayout c4=card();
         c4.addView(tv("About",16,TEXT));
-        TextView a=tv("Sleek Hub v0.1.0 · by Cali\nDownloads are SHA-256 checked when the manifest provides a hash.",13,MUTED);
+        TextView a=tv("Sleek Hub v0.1.1 · by Cali\nDownloads are SHA-256 checked when the manifest provides a hash.",13,MUTED);
         a.setPadding(0,dp(6),0,0);c4.addView(a);
     }
     LinearLayout switchRow(String label,String key,boolean def){

@@ -21,6 +21,10 @@ public class InstallReceiver extends BroadcastReceiver {
             return;
         }
         boolean ok = status == PackageInstaller.STATUS_SUCCESS;
+        Intent done = new Intent("com.sleekhub.INSTALL_RESULT");
+        done.setPackage(ctx.getPackageName());
+        done.putExtra("pkg", pkg); done.putExtra("ok", ok);
+        ctx.sendBroadcast(done);
         String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
         Toast.makeText(ctx, ok ? name + " installed" : name + " install failed" + (msg == null ? "" : ": " + msg),
                 Toast.LENGTH_LONG).show();

@@ -1,1 +1,81 @@
-{"apps":[{"apkUrl":"","changelog":"Finish pass: settings wired, timestamps, notifications","code":514,"desc":"Clean Gmail-style mail, Bad Apple ASCII banners","name":"Sleek Mail","pkg":"com.sleekmail.app","sha256":"","size":"","version":"0.5.14"},{"apkUrl":"","changelog":"Snappiness, correction, Monet","code":32,"desc":"Gboard-clean keyboard, Sleek violet","name":"SleekBoard","pkg":"com.sleekkeyboard.app","sha256":"","size":"","version":"0.18.6"},{"apkUrl":"","changelog":"Queue, centered dialog, update flow","code":354,"desc":"APK/split installer + ROM-zip updates","name":"Sleek Installer","pkg":"com.sleekinstallerreborn.app","sha256":"","size":"","version":"3.5.4"},{"apkUrl":"","changelog":"Fade/Monet themes, animated banners","code":503,"desc":"Magisk companion + migration handoff","name":"SleekGisk","pkg":"com.sleekmagisk.app","sha256":"","size":"","version":"0.5.3"},{"apkUrl":"","changelog":"Hold-home menu, grid rail","code":732,"desc":"Minimal launcher, A-Z grid","name":"Sleek Launcher","pkg":"com.sleeklauncher.minimal","sha256":"","size":"","version":"7.3.2"},{"apkUrl":"","changelog":"Upload + embed links","code":102,"desc":"Invite-only image host companion","name":"Sleek Images","pkg":"com.sleekimages.app","sha256":"","size":"","version":"0.1.2"},{"apkUrl":"","changelog":"First release","code":100,"desc":"Install + update all Sleek apps","name":"Sleek Hub","pkg":"com.sleekhub.app","sha256":"","size":"","version":"0.1.0"}]}
+{
+ "apps": [
+  {
+   "name": "Sleek Mail",
+   "pkg": "com.sleekmail.app",
+   "version": "0.5.15",
+   "code": 515,
+   "desc": "Clean Gmail-style mail, Bad Apple ASCII banners",
+   "changelog": "",
+   "apkUrl": "https://example.com/hub/apks/sleek-mail-v0.5.15.apk",
+   "sha256": "8bc54f1b07177ce6972e36eef82160544453c8ed808e351939c5d47c5b8291f4",
+   "size": "325 KB"
+  },
+  {
+   "name": "SleekBoard",
+   "pkg": "com.sleekkeyboard.app",
+   "version": "0.18.8",
+   "code": 34,
+   "desc": "Gboard-clean keyboard, Sleek violet",
+   "changelog": "",
+   "apkUrl": "https://example.com/hub/apks/sleekboard-v0.18.8.apk",
+   "sha256": "dd5bdd15a79b93a292bfa4192b6615e060113046ab671b283692ba998e7849c2",
+   "size": "313 KB"
+  },
+  {
+   "name": "Sleek Installer",
+   "pkg": "com.sleekinstallerreborn.app",
+   "version": "3.5.5",
+   "code": 355,
+   "desc": "APK/split installer + ROM-zip updates",
+   "changelog": "",
+   "apkUrl": "https://example.com/hub/apks/sleek-installer-v3.5.5.apk",
+   "sha256": "af16fb4d6309be6496e31131c5b950191f54603cfee082f5255c9c97bf45a3d3",
+   "size": "213 KB"
+  },
+  {
+   "name": "SleekGisk",
+   "pkg": "com.sleekmagisk.app",
+   "version": "0.5.3",
+   "code": 503,
+   "desc": "Magisk companion + migration handoff",
+   "changelog": "",
+   "apkUrl": "https://example.com/hub/apks/sleekgisk-v0.5.3.apk",
+   "sha256": "0d414a705a359abfd48d18963161f51cd16c8cfe108d04cdfc2de75a52cb47ac",
+   "size": "121 KB"
+  },
+  {
+   "name": "Sleek Launcher",
+   "pkg": "com.sleeklauncher.minimal",
+   "version": "7.3.2",
+   "code": 732,
+   "desc": "Minimal launcher, A-Z grid",
+   "changelog": "",
+   "apkUrl": "https://example.com/hub/apks/sleek-launcher-minimal-v7.3.2.apk",
+   "sha256": "faf45031143d94e37ca1709739ee02480b52d2ff128caf478b75b5d5930d49f5",
+   "size": "73 KB"
+  },
+  {
+   "name": "Sleek Images",
+   "pkg": "com.sleekimages.app",
+   "version": "0.1.3",
+   "code": 103,
+   "desc": "Invite-only image host companion",
+   "changelog": "",
+   "apkUrl": "https://example.com/hub/apks/sleek-images-v0.1.3.apk",
+   "sha256": "f4c36c7b5d40edfe5070d6cfda534061476cc8826e8c5e185becf4aeb7ce447d",
+   "size": "17 KB"
+  },
+  {
+   "name": "Sleek Hub",
+   "pkg": "com.sleekhub.app",
+   "version": "0.1.1",
+   "code": 101,
+   "desc": "Install + update all Sleek apps",
+   "changelog": "Working updater, auto/manual mode",
+   "apkUrl": "https://example.com/hub/apks/sleek-hub-v0.1.1.apk",
+   "sha256": "",
+   "size": ""
+  }
+ ]
+}
