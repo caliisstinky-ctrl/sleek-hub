@@ -7,7 +7,7 @@
    "code": 515,
    "desc": "Clean Gmail-style mail, Bad Apple ASCII banners",
    "changelog": "v0.5.15: permission trim, allowBackup off, adaptive/themed icon fix",
-   "apkUrl": "https://murder.pics/hub/apks/sleek-mail-v0.5.15.apk",
+   "apkUrl": "https://example.com/hub/apks/sleek-mail-v0.5.15.apk",
    "sha256": "8bc54f1b07177ce6972e36eef82160544453c8ed808e351939c5d47c5b8291f4",
    "size": "325 KB"
   },
@@ -18,7 +18,7 @@
    "code": 35,
    "desc": "Gboard-clean keyboard, Sleek violet",
    "changelog": "v0.18.9: deep perf pass, faster correction, no per-keystroke IPC",
-   "apkUrl": "https://murder.pics/hub/apks/sleekboard-v0.18.9.apk",
+   "apkUrl": "https://example.com/hub/apks/sleekboard-v0.18.9.apk",
    "sha256": "1213074c902dce4101cc38c1e5ba16c2a5e607b077402f53183a5aff804b3522",
    "size": "313 KB"
   },
@@ -29,7 +29,7 @@
    "code": 355,
    "desc": "APK/split installer + ROM-zip updates",
    "changelog": "v3.5.5: queue auto-remove fix, centered install popup, ROM-zip update, permission hardening, icon fix",
-   "apkUrl": "https://murder.pics/hub/apks/sleek-installer-v3.5.5.apk",
+   "apkUrl": "https://example.com/hub/apks/sleek-installer-v3.5.5.apk",
    "sha256": "1db9da285549e5b9ab54ccb95567055b5b7f939b00d78984bbbe0c2e95c747f3",
    "size": "213 KB"
   },
@@ -40,7 +40,7 @@
    "code": 503,
    "desc": "Magisk companion + migration handoff",
    "changelog": "v0.5.3: SleekGisk rename, Magisk migration handoff, fade/Monet/themes/banners, icon fix",
-   "apkUrl": "https://murder.pics/hub/apks/sleekgisk-v0.5.3.apk",
+   "apkUrl": "https://example.com/hub/apks/sleekgisk-v0.5.3.apk",
    "sha256": "0d414a705a359abfd48d18963161f51cd16c8cfe108d04cdfc2de75a52cb47ac",
    "size": "121 KB"
   },
@@ -51,7 +51,7 @@
    "code": 732,
    "desc": "Minimal launcher, A-Z grid",
    "changelog": "v7.3.2: adaptive/themed icon fix",
-   "apkUrl": "https://murder.pics/hub/apks/sleek-launcher-minimal-v7.3.2.apk",
+   "apkUrl": "https://example.com/hub/apks/sleek-launcher-minimal-v7.3.2.apk",
    "sha256": "faf45031143d94e37ca1709739ee02480b52d2ff128caf478b75b5d5930d49f5",
    "size": "73 KB"
   },
@@ -62,7 +62,7 @@
    "code": 103,
    "desc": "Invite-only image host companion",
    "changelog": "v0.1.3: allowBackup off, adaptive/themed icon fix",
-   "apkUrl": "https://murder.pics/hub/apks/sleek-images-v0.1.3.apk",
+   "apkUrl": "https://example.com/hub/apks/sleek-images-v0.1.3.apk",
    "sha256": "f4c36c7b5d40edfe5070d6cfda534061476cc8826e8c5e185becf4aeb7ce447d",
    "size": "17 KB"
   },
@@ -73,7 +73,7 @@
    "code": 301,
    "desc": "Install + update all Sleek apps",
    "changelog": "v0.3.1: Wear tab + Hub/Wear update section, self-update from Hub, phone-watch file transfer + APK installer both ways",
-   "apkUrl": "https://murder.pics/hub/apks/sleek-hub-v0.3.1.apk",
+   "apkUrl": "https://example.com/hub/apks/sleek-hub-v0.3.1.apk",
    "sha256": "b457248f595c6001525b67b9d37ceca1921d9ef2605258a80e1a619d36fdc15f",
    "size": "481 KB"
   },
@@ -85,7 +85,7 @@
    "code": 100,
    "desc": "Wear OS companion: check/update phone apps, file transfer, APK installer",
    "changelog": "v0.1.0: first Wear companion \u2014 wrist update checks, update all/per-app, file transfer phone-watch, install APKs both ways, self-update",
-   "apkUrl": "https://murder.pics/hub/apks/sleek-wear-v0.1.0.apk",
+   "apkUrl": "https://example.com/hub/apks/sleek-wear-v0.1.0.apk",
    "sha256": "84b8d0b35074ac4a70001bb4e25b73c08e16543840d34a909d3c75be96e486ba",
    "size": "457 KB"
   }

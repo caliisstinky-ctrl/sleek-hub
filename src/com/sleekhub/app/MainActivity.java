@@ -91,7 +91,7 @@ public class MainActivity extends Activity {
     LinearLayout content, dock;
     String tab="Home";
     boolean busy=false;
-    static final String DEFAULT_MANIFEST="https://murder.pics/hub/catalog.json";
+    static final String DEFAULT_MANIFEST="https://example.com/hub/catalog.json";
     String manifestUrl(){String u=prefs.getString("manifestUrl","").trim();return u.isEmpty()?DEFAULT_MANIFEST:u;}
     BroadcastReceiver resultReceiver;
     ArrayDeque<App> updateQueue=new ArrayDeque<>();
