@@ -1,3 +1,30 @@
+# Sleek Hub v0.3.13 — release notes
+
+- **INSTALL_FAILED_ABORTED ("Session was abandoned") fix** — three stacked
+  causes, all Hub abandoning its own pending installs:
+  - Hub asked Android for silent updates (`USER_ACTION_NOT_REQUIRED`) on
+    every app, but silent update is only allowed when Hub is the app's
+    installer of record / update owner (or updating itself) and declares
+    `UPDATE_PACKAGES_WITHOUT_USER_ACTION`. Sleek apps were first installed
+    by Sleek Installer, so Hub was ineligible and the session got aborted
+    instead of showing the confirm dialog. Hub now declares the
+    permission and only requests silent update when actually eligible;
+    otherwise it explicitly requires user action and launches the system
+    confirm dialog.
+  - The pre-install cleanup abandoned every non-"active" session — but a
+    committed session waiting on the confirm dialog is not active, so the
+    next queued install killed the pending one. Hub no longer abandons
+    existing sessions, and the stuck-install watchdog now checks whether
+    its exact session still exists instead of `isActive()`.
+  - If launching the confirm dialog failed, the receiver reported a
+    package-less result that advanced the queue into the next install
+    (which then abandoned the pending session). Package-less results are
+    now ignored, and a blocked confirm launch posts a tap-to-confirm
+    notification while the session stays alive.
+- If Android still abandons a session before any dialog is shown, Hub
+  retries that one app once automatically. Cancelling the confirm dialog
+  yourself is respected — no retry.
+
 # Sleek Hub v0.3.12 — release notes
 
 - **Crash logs auto-send to Muse** — if Hub crashed, the stack trace is

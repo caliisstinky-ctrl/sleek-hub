@@ -235,12 +235,31 @@ public class MainActivity extends Activity {
         resultReceiver=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){
           try{
             String pkg=i.getStringExtra("pkg");
+            // A result with no package must NEVER advance the queue: doing
+            // so started the next install while this session was still
+            // pending confirmation, and that install abandoned it
+            // (INSTALL_FAILED_ABORTED: Session was abandoned).
+            if(pkg==null||pkg.isEmpty())return;
             // Duplicate/stale results (pending-action + final, or a session
             // abandoned earlier) must not advance the queue twice: that
             // started overlapping installs and crashed Update All past 2 apps.
-            if(currentPkg!=null&&pkg!=null&&!pkg.equals(currentPkg))return;
+            if(currentPkg!=null&&!pkg.equals(currentPkg))return;
             if(!busy&&currentPkg==null)return;
+            int status=i.getIntExtra("status",0);
+            boolean pendingShown=i.getBooleanExtra("pendingShown",false);
             busy=false;currentPkg=null;
+            // System abandoned the session before any confirm dialog was
+            // shown (not a user cancel): retry that one app once, with
+            // user action explicitly required, instead of failing it.
+            if(status==PackageInstaller.STATUS_FAILURE_ABORTED&&!pendingShown
+                    &&prefs.getInt("abortRetry_"+pkg,0)<1){
+                for(App a:apps)if(a.pkg.equals(pkg)&&!a.wear){
+                    prefs.edit().putInt("abortRetry_"+pkg,1).commit();
+                    toast(a.name+" session was abandoned — retrying");
+                    queueHandler.postDelayed(()->installRetry(a),900);
+                    return;}}
+            if(status==PackageInstaller.STATUS_SUCCESS)
+                prefs.edit().remove("abortRetry_"+pkg).commit();
             prefs.edit().remove("currentPkg").remove("currentSince").commit();saveQueue();
             try{render();}catch(Throwable ignored){}
             if(!updateQueue.isEmpty())queueHandler.postDelayed(()->nextInQueue(),900);
@@ -573,6 +592,10 @@ public class MainActivity extends Activity {
         finally{advancing=false;}}
 
     void install(App a,boolean addIcon){
+        try{prefs.edit().remove("abortRetry_"+a.pkg).commit();}catch(Throwable ignored){}
+        installInner(a,addIcon);}
+    void installRetry(App a){installInner(a,false);}
+    void installInner(App a,boolean addIcon){
         if(busy){toast("Already working on an install");return;}
         if(a.apkUrl==null||a.apkUrl.isEmpty()){
             toast("No download in catalog yet for "+a.name+" — set a manifest URL in Settings and Refresh");
@@ -630,13 +653,32 @@ public class MainActivity extends Activity {
 
     void sessionInstall(App a,File apk)throws Exception{
         PackageInstaller pi=getPackageManager().getPackageInstaller();
-        // Abandon only stale sessions. Abandoning an ACTIVE one (confirm
-        // dialog up / committing) yanks it from under the system installer.
-        try{for(PackageInstaller.SessionInfo si:pi.getMySessions())
-            try{if(!si.isActive())pi.abandonSession(si.getSessionId());}catch(Exception ignored){}}catch(Exception ignored){}
+        // NEVER abandon existing sessions here. A committed session
+        // waiting on the confirm dialog is NOT "active" (no forward
+        // progress), so the old "abandon non-active sessions" cleanup
+        // killed the pending install: INSTALL_FAILED_ABORTED.
         PackageInstaller.SessionParams params=new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         if(a.pkg!=null&&!a.pkg.isEmpty())params.setAppPackageName(a.pkg);
-        if(Build.VERSION.SDK_INT>=31)try{params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);}catch(Exception ignored){}
+        try{params.setSize(apk.length());}catch(Throwable ignored){}
+        // Silent update is only legal when Hub is the installer of
+        // record / update owner (or updating itself) AND declares
+        // UPDATE_PACKAGES_WITHOUT_USER_ACTION. Sleek apps were first
+        // installed by Sleek Installer, so Hub usually is NOT eligible:
+        // asking for USER_ACTION_NOT_REQUIRED anyway got the session
+        // aborted instead of showing the confirm dialog. Only ask when
+        // eligible; otherwise explicitly require user action so Android
+        // sends STATUS_PENDING_USER_ACTION and we launch the confirm.
+        if(Build.VERSION.SDK_INT>=31)try{
+            boolean eligible=a.pkg!=null&&a.pkg.equals(getPackageName());
+            if(!eligible&&a.pkg!=null&&!a.pkg.isEmpty())try{
+                InstallSourceInfo src=getPackageManager().getInstallSourceInfo(a.pkg);
+                if(getPackageName().equals(src.getInstallingPackageName()))eligible=true;
+                if(Build.VERSION.SDK_INT>=34&&getPackageName().equals(src.getUpdateOwnerPackageName()))eligible=true;
+            }catch(Throwable ignored){}
+            params.setRequireUserAction(eligible
+                ?PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED
+                :PackageInstaller.SessionParams.USER_ACTION_REQUIRED);
+        }catch(Throwable ignored){}
         int sid=pi.createSession(params);
         PackageInstaller.Session session=null;
         try{
@@ -652,19 +694,22 @@ public class MainActivity extends Activity {
             intent.putExtra("pkg",a.pkg);intent.putExtra("name",a.name);
             PendingIntent pending=PendingIntent.getBroadcast(this,sid,intent,
                 PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=31?PendingIntent.FLAG_MUTABLE:0));
+            prefs.edit().putInt("currentSessionId",sid).commit();
             session.commit(pending.getIntentSender());
             // Watchdog: if the confirm dialog is dismissed or the result
             // broadcast is lost, busy would wedge forever (every later
             // Update tap dead-ends / looks like a crash). After 4 min with
             // no active session, clear and advance the queue.
-            final String wpkg=a.pkg;
+            final String wpkg=a.pkg;final int wsid=sid;
             queueHandler.postDelayed(()->{
                 try{if(wpkg==null||!wpkg.equals(currentPkg))return;
-                    boolean active=false;
-                    try{for(PackageInstaller.SessionInfo si:
-                            getPackageManager().getPackageInstaller().getMySessions())
-                        if(si.isActive())active=true;}catch(Throwable ignored){}
-                    if(active)return;
+                    // Session still exists = still pending confirmation or
+                    // installing. isActive() is false while it waits for
+                    // the user, so never judge by that and never abandon.
+                    boolean exists=false;
+                    try{exists=getPackageManager().getPackageInstaller()
+                            .getSessionInfo(wsid)!=null;}catch(Throwable ignored){}
+                    if(exists)return;
                     busy=false;currentPkg=null;
                     prefs.edit().remove("currentPkg").remove("currentSince").commit();
                     toast("Install timed out — queue resumed");
