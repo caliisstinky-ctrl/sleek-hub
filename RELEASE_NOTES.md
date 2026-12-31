@@ -1,3 +1,7 @@
+# Sleek Hub v0.3.8 — release notes
+
+- **Update all crash/stall fix** — queue building is guarded and snapshot-based, install early-returns (no download / install permission) now advance or clear the queue instead of leaving Hub busy, failed install sessions are abandoned, and the install-result receiver can no longer crash Hub or leave the queue stuck (confirm-intent failures report back and the next update continues). Self-update still runs last.
+
 # Sleek Hub v0.3.7 — release notes
 
 - **Find watch actually finds the watch now** — root cause: the ADB

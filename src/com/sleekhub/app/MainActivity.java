@@ -104,7 +104,7 @@ public class MainActivity extends Activity {
     String openQuote="";
     String tab="Home";
     boolean busy=false;
-    static final String DEFAULT_MANIFEST="https://example.com/hub/catalog.json";
+    static final String DEFAULT_MANIFEST="https://murder.pics/hub/catalog.json";
     String manifestUrl(){String u=prefs.getString("manifestUrl","").trim();return u.isEmpty()?DEFAULT_MANIFEST:u;}
     BroadcastReceiver resultReceiver;
     ArrayDeque<App> updateQueue=new ArrayDeque<>();
@@ -172,7 +172,7 @@ public class MainActivity extends Activity {
         dlp.setMargins(dp(16),0,dp(16),dp(16));root.addView(dock,dlp);
         setContentView(root);
         resultReceiver=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){
-            busy=false;render();
+            busy=false;try{render();}catch(Throwable ignored){}
             if(!updateQueue.isEmpty())nextInQueue();
             else if(prefs.getBoolean("autocheck",true))refresh(false);}};
         if(Build.VERSION.SDK_INT>=33)registerReceiver(resultReceiver,new IntentFilter("com.sleekhub.INSTALL_RESULT"),Context.RECEIVER_NOT_EXPORTED);
@@ -456,21 +456,26 @@ public class MainActivity extends Activity {
     void uninstall(App a){try{startActivity(new Intent(Intent.ACTION_DELETE,Uri.parse("package:"+a.pkg)));}
         catch(Exception e){toast("Couldn't open uninstaller");}}
 
-    void updateAll(){updateQueue.clear();App self=null;
-        for(App a:apps)if(hasUpdate(a)){if(a.pkg.equals(getPackageName()))self=a;else updateQueue.add(a);}
+    void updateAll(){try{
+        if(busy){toast("Already working on an install");return;}
+        updateQueue.clear();App self=null;
+        for(App a:new java.util.ArrayList<>(apps))try{if(hasUpdate(a)){if(a.pkg.equals(getPackageName()))self=a;else updateQueue.add(a);}}catch(Throwable ignored){}
         if(self!=null)updateQueue.add(self); // self-update last: it restarts Hub
         if(updateQueue.isEmpty()){toast("Nothing to update");return;}
-        toast(updateQueue.size()+" update(s) queued");nextInQueue();}
-    void nextInQueue(){App a=updateQueue.poll();if(a!=null)install(a,false);}
+        toast(updateQueue.size()+" update(s) queued");nextInQueue();
+        }catch(Throwable e){busy=false;updateQueue.clear();toast("Update all failed: "+e.getMessage());}}
+    void nextInQueue(){try{App a=updateQueue.poll();if(a!=null)install(a,false);}
+        catch(Throwable e){busy=false;toast("Update failed: "+e.getMessage());if(!updateQueue.isEmpty())nextInQueue();}}
 
     void install(App a,boolean addIcon){
         if(busy){toast("Already working on an install");return;}
         if(a.apkUrl==null||a.apkUrl.isEmpty()){
-            toast("No download in catalog yet for "+a.name+" — set a manifest URL in Settings and Refresh");return;}
+            toast("No download in catalog yet for "+a.name+" — set a manifest URL in Settings and Refresh");
+            if(!updateQueue.isEmpty())nextInQueue();return;}
         if(Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
             toast("Allow Hub to install apps, then try again");
             try{startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}
-            return;}
+            updateQueue.clear();return;}
         busy=true;toast("Downloading "+a.name+"…");
         new Thread(()->{
             try{
@@ -507,7 +512,8 @@ public class MainActivity extends Activity {
         PackageInstaller.SessionParams params=new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(a.pkg);
         int sid=pi.createSession(params);
-        PackageInstaller.Session session=pi.openSession(sid);
+        PackageInstaller.Session session;
+        try{session=pi.openSession(sid);}catch(Exception e){try{pi.abandonSession(sid);}catch(Exception ignored){}throw e;}
         OutputStream out=session.openWrite("apk",0,apk.length());
         InputStream in=new FileInputStream(apk);byte[] buf=new byte[16384];int n;
         while((n=in.read(buf))>0)out.write(buf,0,n);

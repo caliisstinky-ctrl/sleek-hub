@@ -7,7 +7,8 @@ import android.os.Build;
 import android.widget.Toast;
 
 public class InstallReceiver extends BroadcastReceiver {
-    @Override public void onReceive(Context ctx, Intent intent) {
+    @Override public void onReceive(Context ctx, Intent intent) { try{ handle(ctx,intent); }catch(Throwable ignored){ try{Intent d=new Intent("com.sleekhub.INSTALL_RESULT");d.setPackage(ctx.getPackageName());ctx.sendBroadcast(d);}catch(Throwable ignored2){} } }
+    void handle(Context ctx, Intent intent) {
         int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         String name = intent.getStringExtra("name");
         String pkg = intent.getStringExtra("pkg");
@@ -16,7 +17,10 @@ public class InstallReceiver extends BroadcastReceiver {
             Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
             if (confirm != null) {
                 confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(confirm);
+                try{ctx.startActivity(confirm);}catch(Throwable e){
+                    Intent d=new Intent("com.sleekhub.INSTALL_RESULT");d.setPackage(ctx.getPackageName());ctx.sendBroadcast(d);}
+            } else {
+                Intent d=new Intent("com.sleekhub.INSTALL_RESULT");d.setPackage(ctx.getPackageName());ctx.sendBroadcast(d);
             }
             return;
         }
