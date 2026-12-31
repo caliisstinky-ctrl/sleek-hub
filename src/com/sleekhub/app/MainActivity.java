@@ -136,14 +136,15 @@ public class MainActivity extends Activity {
         b.setTextColor(primary?0xFFFFFFFF:TEXT);
         b.setBackground(primary?gradBg(20):cardBg(20));
         b.setPadding(dp(16),dp(8),dp(16),dp(8));return b;}
-    void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
-    void notify(String title,String body){
+    void toast(String s){try{Toast.makeText(getApplicationContext(),s,Toast.LENGTH_LONG).show();}catch(Throwable ignored){}}
+    void notify(String title,String body){try{
         if(!prefs.getBoolean("notify",true))return;
         NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+        if(nm==null)return;
         if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(new NotificationChannel("hub","Sleek Hub",NotificationManager.IMPORTANCE_DEFAULT));
         Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,"hub"):new Notification.Builder(this);
         b.setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle(title).setContentText(body).setAutoCancel(true);
-        try{nm.notify((int)System.currentTimeMillis(),b.build());}catch(Exception ignored){}}
+        try{nm.notify((int)System.currentTimeMillis(),b.build());}catch(Throwable ignored){}}catch(Throwable ignored){}}
 
     long installedCode(String pkg){try{PackageInfo pi=getPackageManager().getPackageInfo(pkg,0);
         return Build.VERSION.SDK_INT>=28?pi.getLongVersionCode():pi.versionCode;}catch(Exception e){return -1;}}
@@ -153,30 +154,37 @@ public class MainActivity extends Activity {
     App selfApp(){for(App a:apps)if(!a.wear&&a.pkg.equals(getPackageName()))return a;return null;}
     int updateCount(){int n=0;for(App a:apps)if(hasUpdate(a))n++;return n;}
 
-    void installCrashLog(){
-        // Any future crash leaves its stack behind instead of a mystery:
-        // written to files/crash.log, shown once on next open, then cleared.
-        final Thread.UncaughtExceptionHandler prev=Thread.getDefaultUncaughtExceptionHandler();
-        Thread.setDefaultUncaughtExceptionHandler((t,e)->{
-            try{java.io.StringWriter sw=new java.io.StringWriter();
-                e.printStackTrace(new java.io.PrintWriter(sw));
-                FileOutputStream fos=new FileOutputStream(new File(getFilesDir(),"crash.log"));
-                fos.write((new java.util.Date()+" thread="+t.getName()+"\n"+sw).getBytes("UTF-8"));
-                fos.close();}catch(Throwable ignored){}
-            if(prev!=null)prev.uncaughtException(t,e);});
-    }
+    boolean crashShown=false;
     void showLastCrash(){
-        try{File f=new File(getFilesDir(),"crash.log");if(!f.exists())return;
-            String log=readAll(new FileInputStream(f));f.delete();
+        if(crashShown||isFinishing())return;
+        try{File f=new File(getFilesDir(),"crash.log");if(!f.exists()||f.length()==0)return;
+            crashShown=true;
+            String log=readAll(new FileInputStream(f));
+            if(log.length()>6000)log=log.substring(log.length()-6000);
+            final String full=log;
             String[] lines=log.split("\n");StringBuilder sb=new StringBuilder();
-            for(int i=0;i<Math.min(lines.length,14);i++)sb.append(lines[i]).append('\n');
+            for(int i=0;i<Math.min(lines.length,16);i++)sb.append(lines[i]).append('\n');
+            // File is deleted ONLY on Dismiss — showing must never destroy
+            // the evidence (old code deleted before show; a failed show or
+            // a missed dialog lost the only crash record).
             new AlertDialog.Builder(this).setTitle("Hub crashed last time")
                 .setMessage(sb.toString().trim())
-                .setPositiveButton("OK",null).show();
+                .setPositiveButton("Dismiss",(d,w)->{try{f.delete();}catch(Throwable ignored){}})
+                .setNeutralButton("Copy",(d,w)->{try{
+                    android.content.ClipboardManager cm=(android.content.ClipboardManager)
+                        getSystemService(CLIPBOARD_SERVICE);
+                    if(cm!=null)cm.setPrimaryClip(android.content.ClipData.newPlainText("Sleek Hub crash",full));
+                    toast("Crash log copied");}catch(Throwable ignored){}})
+                .setNegativeButton("Share",(d,w)->{try{
+                    Intent share=new Intent(Intent.ACTION_SEND);share.setType("text/plain");
+                    share.putExtra(Intent.EXTRA_SUBJECT,"Sleek Hub crash log");
+                    share.putExtra(Intent.EXTRA_TEXT,full);
+                    startActivity(Intent.createChooser(share,"Share crash log"));
+                }catch(Throwable ignored){}})
+                .show();
         }catch(Throwable ignored){}}
     @Override protected void onCreate(Bundle b){super.onCreate(b);
         prefs=getSharedPreferences("hub",MODE_PRIVATE);
-        installCrashLog();
         int qi=(int)(Math.random()*QUOTES.length);
         if(qi==prefs.getInt("lastQuote",-1))qi=(qi+1)%QUOTES.length;
         prefs.edit().putInt("lastQuote",qi).apply();openQuote=QUOTES[qi];
@@ -214,7 +222,6 @@ public class MainActivity extends Activity {
         render();restoreQueue();
         if(prefs.getBoolean("autocheck",true))refresh(false);
         handleIntent(getIntent());
-        showLastCrash();
     }
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);handleIntent(i);}
     void handleIntent(Intent i){if(i==null)return;
@@ -233,7 +240,7 @@ public class MainActivity extends Activity {
         }catch(Exception e){busy=false;}}).start();}
     @Override protected void onDestroy(){stopAnim();try{if(resultReceiver!=null)unregisterReceiver(resultReceiver);}catch(Exception ignored){}super.onDestroy();}
     @Override protected void onPause(){stopAnim();super.onPause();}
-    @Override protected void onResume(){super.onResume();if(content!=null)render();}
+    @Override protected void onResume(){super.onResume();if(content!=null)render();showLastCrash();}
     int animDelayMs(){int[] d={240,140,80};return d[Math.max(0,Math.min(2,prefs.getInt("bannerSpeed",1)))];}
     void startAnim(){stopAnim();
         if(!prefs.getBoolean("bannerAnim",true))return; // settings preview animates even if banner hidden
@@ -259,7 +266,17 @@ public class MainActivity extends Activity {
     static String readAll(InputStream in)throws Exception{ByteArrayOutputStream o=new ByteArrayOutputStream();
         byte[] buf=new byte[8192];int n;while((n=in.read(buf))>0)o.write(buf,0,n);in.close();return o.toString("UTF-8");}
 
-    void render(){
+    void render(){try{renderInner();}catch(Throwable e){
+        // Never crash-loop on render: leave a readable fallback + log.
+        try{java.io.StringWriter sw=new java.io.StringWriter();
+            e.printStackTrace(new java.io.PrintWriter(sw));
+            FileOutputStream fos=new FileOutputStream(new File(getFilesDir(),"crash.log"),true);
+            fos.write((new java.util.Date()+" render\n"+sw+"\n---\n").getBytes("UTF-8"));
+            fos.flush();fos.getFD().sync();fos.close();}catch(Throwable ignored){}
+        try{content.removeAllViews();
+            content.addView(tv("Hub hit a display bug — reopen the app. Crash log saved.",16,TEXT));
+            content.addView(tv(String.valueOf(e),13,MUTED));}catch(Throwable ignored){}}}
+    void renderInner(){
         if(rootView!=null)rootView.setBackgroundColor(BG);
         content.setPadding(dp(compact()?14:20),dp(compact()?16:24),dp(compact()?14:20),dp(110));
         dock.setBackground(cardBg(cornerDp()+4));
@@ -607,6 +624,24 @@ public class MainActivity extends Activity {
             PendingIntent pending=PendingIntent.getBroadcast(this,sid,intent,
                 PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=31?PendingIntent.FLAG_MUTABLE:0));
             session.commit(pending.getIntentSender());
+            // Watchdog: if the confirm dialog is dismissed or the result
+            // broadcast is lost, busy would wedge forever (every later
+            // Update tap dead-ends / looks like a crash). After 4 min with
+            // no active session, clear and advance the queue.
+            final String wpkg=a.pkg;
+            queueHandler.postDelayed(()->{
+                try{if(wpkg==null||!wpkg.equals(currentPkg))return;
+                    boolean active=false;
+                    try{for(PackageInstaller.SessionInfo si:
+                            getPackageManager().getPackageInstaller().getMySessions())
+                        if(si.isActive())active=true;}catch(Throwable ignored){}
+                    if(active)return;
+                    busy=false;currentPkg=null;
+                    prefs.edit().remove("currentPkg").remove("currentSince").commit();
+                    toast("Install timed out — queue resumed");
+                    try{render();}catch(Throwable ignored){}
+                    if(!updateQueue.isEmpty())queueHandler.postDelayed(()->nextInQueue(),900);
+                }catch(Throwable ignored){}},4*60*1000);
         }catch(Throwable e){
             try{pi.abandonSession(sid);}catch(Throwable ignored){}
             if(e instanceof Exception)throw (Exception)e;
@@ -958,7 +993,7 @@ public class MainActivity extends Activity {
         t.setPadding(0,dp(6),0,0);c3.addView(t);
         LinearLayout c4=card();
         c4.addView(tv("About",16,TEXT));
-        TextView a=tv("Sleek Hub v0.3.6 · by Cali\nDownloads are SHA-256 checked when the manifest provides a hash.",13,MUTED);
+        TextView a=tv("Sleek Hub v"+installedVersion(getPackageName())+" · by Cali\nDownloads are SHA-256 checked when the manifest provides a hash.",13,MUTED);
         a.setPadding(0,dp(6),0,0);c4.addView(a);
     }
 

@@ -32,11 +32,12 @@ public class InstallReceiver extends BroadcastReceiver {
         done.putExtra("pkg", pkg); done.putExtra("ok", ok);
         ctx.sendBroadcast(done);
         String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-        Toast.makeText(ctx, ok ? name + " installed" : name + " install failed" + (msg == null ? "" : ": " + msg),
-                Toast.LENGTH_LONG).show();
+        try { Toast.makeText(ctx, ok ? name + " installed" : name + " install failed" + (msg == null ? "" : ": " + msg),
+                Toast.LENGTH_LONG).show(); } catch (Throwable ignored) {}
         SharedPreferences prefs = ctx.getSharedPreferences("hub", Context.MODE_PRIVATE);
         if (prefs.getBoolean("notify", true)) {
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) {
             if (Build.VERSION.SDK_INT >= 26)
                 nm.createNotificationChannel(new NotificationChannel("hub", "Sleek Hub", NotificationManager.IMPORTANCE_DEFAULT));
             Notification.Builder b = Build.VERSION.SDK_INT >= 26
@@ -44,7 +45,7 @@ public class InstallReceiver extends BroadcastReceiver {
             b.setSmallIcon(android.R.drawable.stat_sys_download_done)
              .setContentTitle(ok ? name + " installed" : name + " install failed")
              .setContentText(ok ? "Done" : (msg == null ? "Failed" : msg)).setAutoCancel(true);
-            try { nm.notify((int) System.currentTimeMillis(), b.build()); } catch (Exception ignored) {}
+            try { nm.notify((int) System.currentTimeMillis(), b.build()); } catch (Throwable ignored) {} }
         }
         // Home-screen icon ONLY if the user ticked the per-install option for this app.
         if (ok && pkg != null && prefs.getBoolean("pin_" + pkg, false)) {

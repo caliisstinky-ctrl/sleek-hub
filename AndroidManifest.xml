@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.sleekhub.app" android:versionCode="310" android:versionName="0.3.10">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.sleekhub.app" android:versionCode="311" android:versionName="0.3.11">
  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
  <!-- Fetch manifest/APKs, install them, notify, mDNS-find the watch for wireless-ADB install. -->
  <uses-permission android:name="android.permission.INTERNET"/>
@@ -16,10 +16,11 @@
   <package android:name="com.sleekimages.app"/>
   <package android:name="com.sleekreborn.glow"/>
   <package android:name="com.sleekhub.app"/>
+  <package android:name="com.llsl.viper4android"/>
   <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
   <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
  </queries>
- <application android:label="Sleek Hub" android:theme="@style/AppTheme" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="false" android:extractNativeLibs="true" android:usesCleartextTraffic="false">
+ <application android:name=".SleekHubApp" android:label="Sleek Hub" android:theme="@style/AppTheme" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="false" android:extractNativeLibs="true" android:usesCleartextTraffic="false">
   <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity>

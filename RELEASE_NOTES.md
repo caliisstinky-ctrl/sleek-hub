@@ -1,3 +1,28 @@
+# Sleek Hub v0.3.11 — release notes
+
+- **Crash hardening (1-by-1 updates too, not just Update All)** — every
+  path that could kill Hub during/after an install is now guarded:
+  toast/notify can never throw into their caller (dead activity, missing
+  notification service), the install-result receiver's toast/notification
+  can't throw after the result is sent (which used to re-send a duplicate
+  result), and render() failures show a readable fallback + saved log
+  instead of crash-looping on open.
+- **Crash log actually survives** — handler now installs in the
+  Application class before any activity/receiver/service runs (receiver
+  and service crashes were previously unlogged), the log is fsynced, and
+  it is kept until you tap Dismiss (old code deleted it before showing,
+  so a missed/failed dialog destroyed the only evidence). Dialog now has
+  Copy + Share, and shows on resume when the window is ready.
+- **Stuck-install watchdog** — if a confirm dialog is dismissed or the
+  result broadcast is lost, Hub no longer wedges as busy forever; after
+  4 minutes with no active install session it clears and resumes the queue.
+- SleekViper package added to visibility queries so Hub can see it.
+- About shows the real installed version (was hardcoded old).
+- Bootstrap note: if the currently installed Hub crashes while updating
+  itself, install this build once via Sleek Installer / direct download —
+  the old build cannot fix its own self-update crash. From this build on,
+  self-update relaunches Hub itself.
+
 # Sleek Hub v0.3.10 — release notes
 
 - **Self-update crash fix (real root cause)** — updating Hub replaces Hub

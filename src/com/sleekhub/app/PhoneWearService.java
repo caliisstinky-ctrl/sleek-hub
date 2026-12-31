@@ -13,7 +13,7 @@ public class PhoneWearService extends WearableListenerService {
     @Override public void onMessageReceived(MessageEvent e){try{onMessage(e);}catch(Throwable ignored){}}
     void onMessage(MessageEvent e){
         String path=e.getPath();
-        String data=new String(e.getData(),java.nio.charset.StandardCharsets.UTF_8);
+        byte[] raw=e.getData();String data=raw==null?"":new String(raw,java.nio.charset.StandardCharsets.UTF_8);
         if(path.equals("/sleek/check"))replyStatus(e.getSourceNodeId());
         else if(path.equals("/sleek/update")||path.equals("/sleek/update-all")){
             Intent i=new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -58,11 +58,12 @@ public class PhoneWearService extends WearableListenerService {
             if(apk){Intent i=new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 i.putExtra("installFile",out.getAbsolutePath());i.putExtra("installName",name);startActivity(i);}
         }catch(Throwable e){notify("Sleek Wear","Receive failed: "+e.getMessage());}}).start();}
-    void notify(String t,String b){
+    void notify(String t,String b){try{
         NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+        if(nm==null)return;
         if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(
             new NotificationChannel("hub","Sleek Hub",NotificationManager.IMPORTANCE_DEFAULT));
         Notification.Builder nb=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,"hub"):new Notification.Builder(this);
         nb.setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle(t).setContentText(b).setAutoCancel(true);
-        try{nm.notify((int)System.currentTimeMillis(),nb.build());}catch(Exception ignored){}}
+        try{nm.notify((int)System.currentTimeMillis(),nb.build());}catch(Throwable ignored){}}catch(Throwable ignored){}}
 }
