@@ -1,4 +1,4 @@
-# Sleek Hub v0.3.1
+# Sleek Hub v0.3.2
 
 One hub for every Sleek app: install, update (one by one or all), open, uninstall,
 version detection, and a Bugs & Suggestions tab. Clean dark-glass Sleek theme,
@@ -51,7 +51,7 @@ Poppins Regular font binary is not in the repo snapshot; drop
 
 By Cali.
 
-## Wear + self-update (v0.3.1)
+## Wear + self-update (v0.3.2)
 
 Home has a **Hub + Wear updates** section: check now, update/reinstall Hub
 from itself (self-update runs last in Update all), and install/update the

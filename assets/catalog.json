@@ -69,12 +69,12 @@
   {
    "name": "Sleek Hub",
    "pkg": "com.sleekhub.app",
-   "version": "0.3.1",
-   "code": 301,
+   "version": "0.3.2",
+   "code": 302,
    "desc": "Install + update all Sleek apps",
-   "changelog": "v0.3.1: SLEEKHUB-only ASCII banner re-animated, no white text under banner, Cali quote changes each open, Wear tab + self-update",
-   "apkUrl": "https://example.com/hub/apks/sleek-hub-v0.3.1.apk",
-   "sha256": "95c9abafe1cc286e10da3d607c19c91ad06bdb133035e1079e88ada797f8d393",
+   "changelog": "v0.3.2: SLEEKHUB-only ASCII banner, title/subtitle under banner replaced by Cali quote that changes each open, Wear tab + self-update",
+   "apkUrl": "https://example.com/hub/apks/sleek-hub-v0.3.2.apk",
+   "sha256": "1c5ecebfde66660e525753d44e5da2482c6db8ea63ff979cc0b05a2c07cfb5a5",
    "size": "481 KB"
   },
   {

@@ -246,6 +246,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
             blp.setMargins(0,0,0,dp(16));content.addView(bannerView,blp);
             return;} // banner is the header — no white title/subtitle under it
+        if(title.isEmpty())return;
         content.addView(tv(title,28,TEXT));
         TextView s=tv(sub,14,MUTED);s.setPadding(0,dp(2),0,dp(16));content.addView(s);}
     LinearLayout card(){LinearLayout c=new LinearLayout(this);c.setOrientation(LinearLayout.VERTICAL);
@@ -255,7 +256,7 @@ public class MainActivity extends Activity {
         lp.setMargins(0,0,0,dp(compact()?8:12));c.setLayoutParams(lp);content.addView(c);return c;}
 
     void renderHome(){
-        header("Sleek Hub","All your Sleek apps, one place");
+        header("","");
         TextView quote=tv("\u201C"+openQuote+"\u201D",14,MUTED);
         quote.setGravity(Gravity.CENTER);quote.setPadding(dp(8),0,dp(8),dp(14));
         content.addView(quote);
@@ -597,7 +598,7 @@ public class MainActivity extends Activity {
         t.setPadding(0,dp(6),0,0);c3.addView(t);
         LinearLayout c4=card();
         c4.addView(tv("About",16,TEXT));
-        TextView a=tv("Sleek Hub v0.3.1 · by Cali\nDownloads are SHA-256 checked when the manifest provides a hash.",13,MUTED);
+        TextView a=tv("Sleek Hub v0.3.2 · by Cali\nDownloads are SHA-256 checked when the manifest provides a hash.",13,MUTED);
         a.setPadding(0,dp(6),0,0);c4.addView(a);
     }
 

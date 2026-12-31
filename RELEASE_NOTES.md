@@ -1,4 +1,4 @@
-# Sleek Hub v0.3.1 + Sleek Wear v0.1.0 — release notes
+# Sleek Hub v0.3.2 + Sleek Wear v0.1.0 — release notes
 
 - **Sleek Wear companion (new)** — Wear OS app (same package/signer as Hub):
   check phone Sleek app updates from your wrist, update all or per app,
@@ -10,7 +10,7 @@
   files list with install-on-phone.
 - **Hub + Wear update section (Home)** — Hub version vs latest, Check now,
   Update/Reinstall Hub from itself, Sleek Wear version + send-to-watch.
-- Catalog now carries Hub v0.3.1 and Sleek Wear v0.1.0 entries with
+- Catalog now carries Hub v0.3.2 and Sleek Wear v0.1.0 entries with
   SHA-256 hashes and changelogs; downloads verified before install.
 - Unchanged: no home-screen icons unless ticked per install; Auto/Manual
   updates; customization themes/fades/ASCII banners from v0.2.0.
