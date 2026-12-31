@@ -25,13 +25,13 @@
   {
    "name": "Sleek Installer",
    "pkg": "com.sleekinstallerreborn.app",
-   "version": "3.5.5",
-   "code": 355,
+   "version": "3.5.6",
+   "code": 356,
    "desc": "APK/split installer + ROM-zip updates",
-   "changelog": "v3.5.5: queue auto-remove fix, centered install popup, ROM-zip update, permission hardening, icon fix",
-   "apkUrl": "https://example.com/hub/apks/sleek-installer-v3.5.5.apk",
-   "sha256": "1db9da285549e5b9ab54ccb95567055b5b7f939b00d78984bbbe0c2e95c747f3",
-   "size": "213 KB"
+   "changelog": "v3.5.6: default-handler takeover \u2014 APKs open in Sleek (fixed intent filters, Home banner, root takeover of system installer open screen, Restore re-enables)",
+   "apkUrl": "https://example.com/hub/apks/sleek-installer-v3.5.6.apk",
+   "sha256": "ddcad88e17e4dc9c3d9d34f205bcd3a1893beea8277995f7e1ccccca7a47068b",
+   "size": "217 KB"
   },
   {
    "name": "SleekGisk",
@@ -69,25 +69,25 @@
   {
    "name": "Sleek Hub",
    "pkg": "com.sleekhub.app",
-   "version": "0.3.2",
-   "code": 302,
+   "version": "0.3.4",
+   "code": 304,
    "desc": "Install + update all Sleek apps",
-   "changelog": "v0.3.2: SLEEKHUB-only ASCII banner, title/subtitle under banner replaced by Cali quote that changes each open, Wear tab + self-update",
-   "apkUrl": "https://example.com/hub/apks/sleek-hub-v0.3.2.apk",
-   "sha256": "1c5ecebfde66660e525753d44e5da2482c6db8ea63ff979cc0b05a2c07cfb5a5",
-   "size": "481 KB"
+   "changelog": "v0.3.4: installed Sleek apps + icon detection (drawer shown/hidden, Hub home shortcuts, default launcher); hide/show drawer icon via root pm disable/enable (reversible), remove Hub pinned shortcut, app-info route; honest limits for launcher-placed home icons",
+   "apkUrl": "https://example.com/hub/apks/sleek-hub-v0.3.4.apk",
+   "sha256": "91df137dbe2c3e20bff59b7a0db8307fee5b0b17801f294e2a9a8a12c8162c8a",
+   "size": "485 KB"
   },
   {
    "name": "Sleek Wear",
    "pkg": "com.sleekhub.app",
    "wear": true,
-   "version": "0.1.0",
-   "code": 100,
+   "version": "0.1.1",
+   "code": 101,
    "desc": "Wear OS companion: check/update phone apps, file transfer, APK installer",
-   "changelog": "v0.1.0: Wear OS companion \u2014 check/update Sleek apps from watch, file transfer, phone-to-watch APK install",
-   "apkUrl": "https://example.com/hub/apks/sleek-wear-v0.1.0.apk",
-   "sha256": "84b8d0b35074ac4a70001bb4e25b73c08e16543840d34a909d3c75be96e486ba",
-   "size": "457 KB"
+   "changelog": "v0.1.1: crash fix matching Hub v0.3.3 \u2014 guarded Wear link/channel, GoogleApiActivity declared",
+   "apkUrl": "https://example.com/hub/apks/sleek-wear-v0.1.1.apk",
+   "sha256": "c487da31c4b6c753ba97a6c88678c16aa3707a7d2c9fcc28b1cbb353ce3661c8",
+   "size": "461 KB"
   }
  ]
 }

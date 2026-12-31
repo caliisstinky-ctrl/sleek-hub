@@ -1,4 +1,4 @@
-# Sleek Hub v0.3.3
+# Sleek Hub v0.3.4
 
 One hub for every Sleek app: install, update (one by one or all), open, uninstall,
 version detection, and a Bugs & Suggestions tab. Clean dark-glass Sleek theme,
@@ -18,6 +18,15 @@ instantly and is kept on upgrade. Full notes in `RELEASE_NOTES.md`.
 **Icons:** Hub never adds home-screen/launcher icons by default. The only way is
 ticking "Add icon to home screen after install" on an app's install sheet —
 per app, per install.
+
+## Icons (v0.3.4)
+
+Apps tab detects installed Sleek apps and icon state (drawer shown/hidden,
+Hub home shortcuts, default launcher). Tap an app → Icons: hide/show its
+drawer icon via root (`pm disable/enable` the launcher component, reversible,
+app keeps working), remove a Hub pinned shortcut, or open App info.
+Android limit, stated in-app: Hub can't see/remove home icons another
+launcher placed — long-press those; only the default launcher controls them.
 
 ## Updating
 
@@ -51,9 +60,9 @@ Poppins Regular font binary is not in the repo snapshot; drop
 
 By Cali.
 
-## Wear + self-update (v0.3.3)
+## Wear + self-update
 
-v0.3.3: Wear OS installer crash fix — every Wear link/channel/file-picker
+v0.3.4: installed/icon detection + drawer hide/show (root) + Hub shortcut removal. Earlier: Wear OS installer crash fix — every Wear link/channel/file-picker
 path is guarded so a Play Services or transfer failure shows an error
 instead of crashing Hub; declared the GoogleApiActivity Play Services
 requires; null file-name guard in the picker.

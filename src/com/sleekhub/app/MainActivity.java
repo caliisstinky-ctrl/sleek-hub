@@ -276,8 +276,98 @@ public class MainActivity extends Activity {
         renderUpdateSection();
         for(App a:apps)appRow(a);
     }
+
+    // ---- Installed + icon detection / removal ----
+    // Honest Android limits: Hub can see installed state, launcher (drawer)
+    // entry + whether it's disabled, and pinned shortcuts Hub itself created.
+    // It CANNOT enumerate/remove icons another launcher placed on the home
+    // screen (only the default launcher can), and hiding a drawer icon
+    // without root isn't possible (disabling the whole app kills it).
+    // Root route: pm disable/enable the launcher component (reversible).
+    ComponentName launcherComponent(String pkg){
+        try{Intent i=new Intent(Intent.ACTION_MAIN);i.addCategory(Intent.CATEGORY_LAUNCHER);i.setPackage(pkg);
+            List<ResolveInfo> r=getPackageManager().queryIntentActivities(i,PackageManager.MATCH_DISABLED_COMPONENTS);
+            if(r!=null&&!r.isEmpty())return new ComponentName(pkg,r.get(0).activityInfo.name);
+        }catch(Exception ignored){}
+        return null;}
+    boolean drawerIconShown(String pkg){ComponentName cn=launcherComponent(pkg);if(cn==null)return false;
+        try{int st=getPackageManager().getComponentEnabledSetting(cn);
+            if(st==PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+              ||st==PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
+              ||st==PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED)return false;
+            return getPackageManager().getActivityInfo(cn,0).enabled;
+        }catch(Exception e){return false;}}
+    boolean hubPinnedShortcut(String pkg){
+        try{ShortcutManager sm=getSystemService(ShortcutManager.class);if(sm==null)return false;
+            for(ShortcutInfo si:sm.getPinnedShortcuts())if(si.getId().equals("pin_"+pkg))return true;
+        }catch(Exception ignored){}
+        return false;}
+    String defaultLauncherPkg(){
+        try{Intent i=new Intent(Intent.ACTION_MAIN);i.addCategory(Intent.CATEGORY_HOME);
+            ResolveInfo r=getPackageManager().resolveActivity(i,PackageManager.MATCH_DEFAULT_ONLY);
+            return r==null||r.activityInfo==null?"":r.activityInfo.packageName;
+        }catch(Exception e){return "";}}
+    String iconState(App a){
+        if(a.wear)return "on watch";
+        if(installedCode(a.pkg)<0)return "not installed";
+        if(launcherComponent(a.pkg)==null)return "no drawer icon (no launcher entry)";
+        String d=drawerIconShown(a.pkg)?"drawer icon shown":"drawer icon hidden";
+        if(hubPinnedShortcut(a.pkg))d+=" · Hub home shortcut";
+        return d;}
+    void rootPmComponent(App a,boolean hide){
+        ComponentName cn=launcherComponent(a.pkg);
+        if(cn==null){toast(a.name+" has no launcher entry to "+(hide?"hide":"show"));return;}
+        if(hide&&a.pkg.equals(getPackageName())){toast("Not hiding Hub itself — you'd lose your way back in");return;}
+        new AlertDialog.Builder(this)
+            .setTitle((hide?"Hide ":"Show ")+a.name+(hide?" from drawer?":" in drawer?"))
+            .setMessage(hide?"Uses root to disable only its launcher icon (pm disable). The app keeps working and updates normally; open it from Hub. Reversible anytime with Show. Home-screen icons your launcher placed may stay as dead shortcuts — long-press those to remove."
+                             :"Uses root to re-enable its launcher icon (pm enable).")
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton(hide?"Hide icon":"Show icon",(d,w)->{
+                toast("Asking root…");
+                new Thread(()->{
+                    String out="";boolean ok=false;
+                    try{java.lang.Process pr=Runtime.getRuntime().exec(new String[]{"su","-c",
+                            "pm "+(hide?"disable":"enable")+" "+cn.flattenToString()});
+                        BufferedReader br=new BufferedReader(new InputStreamReader(pr.getInputStream()));
+                        String line;StringBuilder sb=new StringBuilder();
+                        while((line=br.readLine())!=null)sb.append(line).append(' ');
+                        ok=pr.waitFor()==0;out=sb.toString().trim();
+                    }catch(Exception e){out=e.getMessage()==null?"root unavailable":e.getMessage();}
+                    final boolean fok=ok;final String fout=out;
+                    runOnUiThread(()->{
+                        boolean now=drawerIconShown(a.pkg);
+                        if(fok&&(hide?!now:now)){toast(a.name+(hide?" hidden from drawer":" back in drawer"));
+                            notify("Sleek Hub",a.name+(hide?" drawer icon hidden":" drawer icon shown"));}
+                        else toast("Couldn't "+(hide?"hide":"show")+" — root denied or failed"+(fout.isEmpty()?"":": "+fout));
+                        render();});
+                }).start();})
+            .show();}
+    void removeHubShortcut(App a){
+        try{ShortcutManager sm=getSystemService(ShortcutManager.class);
+            if(sm==null||!hubPinnedShortcut(a.pkg)){toast("No Hub home shortcut for "+a.name);return;}
+            sm.disableShortcuts(Collections.singletonList("pin_"+a.pkg),"Removed in Sleek Hub");
+            toast("Hub shortcut disabled — if a greyed icon stays, long-press it to remove");
+            notify("Sleek Hub",a.name+" home shortcut disabled");
+        }catch(Exception e){toast("Couldn't remove shortcut: "+e.getMessage());}
+        render();}
+    void openAppInfo(App a){try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.parse("package:"+a.pkg)));}catch(Exception e){toast("Couldn't open app info");}}
+    void renderIconsCard(){
+        LinearLayout c=card();c.addView(tv("Installed + icons",16,TEXT));
+        int inst=0,shown=0,hidden=0,pinned=0;
+        for(App a:apps){if(a.wear||installedCode(a.pkg)<0)continue;inst++;
+            if(launcherComponent(a.pkg)!=null){if(drawerIconShown(a.pkg))shown++;else hidden++;}
+            if(hubPinnedShortcut(a.pkg))pinned++;}
+        TextView t=tv(inst+" Sleek app(s) installed · "+shown+" drawer icon(s) shown · "+hidden+" hidden · "
+            +pinned+" Hub home shortcut(s)\nDefault launcher: "+defaultLauncherPkg()
+            +"\nTap an app → Icons to hide/show its drawer icon (root) or remove a Hub shortcut. "
+            +"Android won't let Hub see or remove home icons your launcher placed — long-press those, or hide the drawer icon and they go dead.",13,MUTED);
+        t.setPadding(0,dp(6),0,0);c.addView(t);}
+
     void renderApps(){
-        header("Apps","Get, update, open or uninstall");
+        header("Apps","Get, update, open, uninstall, icons");
+        renderIconsCard();
         for(App a:apps)appRow(a);
     }
     void appRow(App a){
@@ -287,7 +377,7 @@ public class MainActivity extends Activity {
         long inst=a.wear?-2:installedCode(a.pkg);
         String state=a.wear?"Wear OS companion · latest v"+a.version+" · sends to watch":inst<0?"Not installed · v"+a.version:hasUpdate(a)?
             "v"+installedVersion(a.pkg)+" → v"+a.version+" available":"v"+installedVersion(a.pkg)+" · up to date";
-        mid.addView(tv(state,13,hasUpdate(a)?PINK:MUTED));
+        mid.addView(tv(state+(inst>=0?" · "+iconState(a):""),13,hasUpdate(a)?PINK:MUTED));
         c.addView(mid,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
         String label=a.wear?"Send":inst<0?"Get":hasUpdate(a)?"Update":"Open";
         Button b=btn(label,!label.equals("Open"));
@@ -322,6 +412,24 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1);
             lp.setMargins(dp(8),0,0,0);row.addView(open,lp);}
         c.addView(row);
+
+        if(inst>=0&&!a.wear){
+            TextView ih=tv("Icons — "+iconState(a),15,TEXT);ih.setPadding(0,dp(4),0,dp(6));c.addView(ih);
+            LinearLayout irow=new LinearLayout(this);irow.setOrientation(LinearLayout.HORIZONTAL);
+            boolean shownIcon=drawerIconShown(a.pkg);
+            Button hideBtn=btn(shownIcon?"Hide drawer icon":"Show drawer icon",false);
+            hideBtn.setOnClickListener(v->{d.dismiss();rootPmComponent(a,shownIcon);});
+            irow.addView(hideBtn,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
+            if(hubPinnedShortcut(a.pkg)){Button rm=btn("Remove Hub shortcut",false);
+                rm.setOnClickListener(v->{d.dismiss();removeHubShortcut(a);});
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1);
+                lp.setMargins(dp(8),0,0,0);irow.addView(rm,lp);}
+            c.addView(irow);
+            TextView inote=tv("Hide/show uses root (reversible, app keeps working). Home icons your launcher placed can't be removed by Hub — long-press them. No root? App info can disable the whole app (that stops it working).",12,MUTED);
+            inote.setPadding(0,dp(8),0,dp(2));c.addView(inote);
+            Button info=btn("App info",false);info.setOnClickListener(v->{d.dismiss();openAppInfo(a);});
+            c.addView(info);
+        }
         LinearLayout row2=new LinearLayout(this);row2.setOrientation(LinearLayout.HORIZONTAL);
         row2.setPadding(0,dp(10),0,0);
         Button report=btn("Report bug",false);
@@ -596,11 +704,11 @@ public class MainActivity extends Activity {
         c2.addView(switchRow("Notify on updates + installs","notify",true));
         LinearLayout c3=card();
         c3.addView(tv("Home-screen icons",16,TEXT));
-        TextView t=tv("Hub never adds icons anywhere by default. The only way is ticking “Add icon to home screen after install” on an app's install sheet, per app, per install.",13,MUTED);
+        TextView t=tv("Hub never adds icons anywhere by default — only if you tick it per install. Apps tab shows installed Sleek apps + icon state; tap an app to hide/show its drawer icon (root, reversible) or remove a Hub shortcut. Launcher-placed home icons are long-press to remove.",13,MUTED);
         t.setPadding(0,dp(6),0,0);c3.addView(t);
         LinearLayout c4=card();
         c4.addView(tv("About",16,TEXT));
-        TextView a=tv("Sleek Hub v0.3.3 · by Cali\nDownloads are SHA-256 checked when the manifest provides a hash.",13,MUTED);
+        TextView a=tv("Sleek Hub v0.3.4 · by Cali\nDownloads are SHA-256 checked when the manifest provides a hash.",13,MUTED);
         a.setPadding(0,dp(6),0,0);c4.addView(a);
     }
 
