@@ -153,8 +153,30 @@ public class MainActivity extends Activity {
     App selfApp(){for(App a:apps)if(!a.wear&&a.pkg.equals(getPackageName()))return a;return null;}
     int updateCount(){int n=0;for(App a:apps)if(hasUpdate(a))n++;return n;}
 
+    void installCrashLog(){
+        // Any future crash leaves its stack behind instead of a mystery:
+        // written to files/crash.log, shown once on next open, then cleared.
+        final Thread.UncaughtExceptionHandler prev=Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((t,e)->{
+            try{java.io.StringWriter sw=new java.io.StringWriter();
+                e.printStackTrace(new java.io.PrintWriter(sw));
+                FileOutputStream fos=new FileOutputStream(new File(getFilesDir(),"crash.log"));
+                fos.write((new java.util.Date()+" thread="+t.getName()+"\n"+sw).getBytes("UTF-8"));
+                fos.close();}catch(Throwable ignored){}
+            if(prev!=null)prev.uncaughtException(t,e);});
+    }
+    void showLastCrash(){
+        try{File f=new File(getFilesDir(),"crash.log");if(!f.exists())return;
+            String log=readAll(new FileInputStream(f));f.delete();
+            String[] lines=log.split("\n");StringBuilder sb=new StringBuilder();
+            for(int i=0;i<Math.min(lines.length,14);i++)sb.append(lines[i]).append('\n');
+            new AlertDialog.Builder(this).setTitle("Hub crashed last time")
+                .setMessage(sb.toString().trim())
+                .setPositiveButton("OK",null).show();
+        }catch(Throwable ignored){}}
     @Override protected void onCreate(Bundle b){super.onCreate(b);
         prefs=getSharedPreferences("hub",MODE_PRIVATE);
+        installCrashLog();
         int qi=(int)(Math.random()*QUOTES.length);
         if(qi==prefs.getInt("lastQuote",-1))qi=(qi+1)%QUOTES.length;
         prefs.edit().putInt("lastQuote",qi).apply();openQuote=QUOTES[qi];
@@ -174,21 +196,25 @@ public class MainActivity extends Activity {
         dlp.setMargins(dp(16),0,dp(16),dp(16));root.addView(dock,dlp);
         setContentView(root);
         resultReceiver=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){
+          try{
             String pkg=i.getStringExtra("pkg");
             // Duplicate/stale results (pending-action + final, or a session
             // abandoned earlier) must not advance the queue twice: that
             // started overlapping installs and crashed Update All past 2 apps.
             if(currentPkg!=null&&pkg!=null&&!pkg.equals(currentPkg))return;
             if(!busy&&currentPkg==null)return;
-            busy=false;currentPkg=null;prefs.edit().remove("currentPkg").apply();saveQueue();
+            busy=false;currentPkg=null;
+            prefs.edit().remove("currentPkg").remove("currentSince").commit();saveQueue();
             try{render();}catch(Throwable ignored){}
             if(!updateQueue.isEmpty())queueHandler.postDelayed(()->nextInQueue(),900);
-            else if(prefs.getBoolean("autocheck",true))refresh(false);}};
+            else if(prefs.getBoolean("autocheck",true))refresh(false);
+          }catch(Throwable ignored){busy=false;currentPkg=null;}}};
         if(Build.VERSION.SDK_INT>=33)registerReceiver(resultReceiver,new IntentFilter("com.sleekhub.INSTALL_RESULT"),Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(resultReceiver,new IntentFilter("com.sleekhub.INSTALL_RESULT"));
         render();restoreQueue();
         if(prefs.getBoolean("autocheck",true))refresh(false);
         handleIntent(getIntent());
+        showLastCrash();
     }
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);handleIntent(i);}
     void handleIntent(Intent i){if(i==null)return;
@@ -474,9 +500,23 @@ public class MainActivity extends Activity {
         if(updateQueue.isEmpty()){toast("Nothing to update");return;}
         toast(updateQueue.size()+" update(s) queued");nextInQueue();
         }catch(Throwable e){busy=false;updateQueue.clear();toast("Update all failed: "+e.getMessage());}}
-    void saveQueue(){try{StringBuilder sb=new StringBuilder();for(App a:updateQueue){if(sb.length()>0)sb.append(',');sb.append(a.pkg);}prefs.edit().putString("updateQueuePkgs",sb.toString()).apply();}catch(Throwable ignored){}}
+    void saveQueue(){try{StringBuilder sb=new StringBuilder();for(App a:updateQueue){if(sb.length()>0)sb.append(',');sb.append(a.pkg);}
+        // commit(), not apply(): a self-update kills this process, and an
+        // async apply() that never flushed loses the queue with it.
+        prefs.edit().putString("updateQueuePkgs",sb.toString()).commit();}catch(Throwable ignored){}}
     void restoreQueue(){try{if(busy||!updateQueue.isEmpty())return;
-        String cur=prefs.getString("currentPkg","");if(cur!=null&&!cur.isEmpty()){currentPkg=cur;busy=true;return;} // install still in flight; its result advances us
+        String cur=prefs.getString("currentPkg","");
+        if(cur!=null&&!cur.isEmpty()){
+            long since=prefs.getLong("currentSince",0);
+            boolean stale=since>0&&System.currentTimeMillis()-since>15*60*1000;
+            // Own package = the self-update already replaced us (or died):
+            // its result broadcast went to the dead process and will never
+            // arrive here. Waiting on it wedged busy=true forever — every
+            // later Update tap dead-ended. Clear it and resume the queue.
+            if(cur.equals(getPackageName())||stale){
+                prefs.edit().remove("currentPkg").remove("currentSince").commit();
+            }else{currentPkg=cur;busy=true;return;} // install still in flight; its result advances us
+        }
         String q=prefs.getString("updateQueuePkgs","");if(q==null||q.isEmpty())return;
         for(String pkg:q.split(","))for(App a:apps)if(a.pkg.equals(pkg)&&!a.wear&&hasUpdate(a))updateQueue.add(a);
         if(!updateQueue.isEmpty()){toast(updateQueue.size()+" update(s) resumed");queueHandler.postDelayed(()->nextInQueue(),900);}}catch(Throwable ignored){}}
@@ -495,7 +535,13 @@ public class MainActivity extends Activity {
             toast("Allow Hub to install apps, then try again");
             try{startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}
             updateQueue.clear();saveQueue();currentPkg=null;return;}
-        busy=true;currentPkg=a.pkg;prefs.edit().putString("currentPkg",a.pkg).apply();try{toast("Downloading "+a.name+"…");}catch(Throwable ignored){}
+        busy=true;currentPkg=a.pkg;
+        // commit() before anything can kill us (self-update replaces Hub).
+        prefs.edit().putString("currentPkg",a.pkg)
+            .putLong("currentSince",System.currentTimeMillis()).commit();
+        try{toast(a.pkg.equals(getPackageName())
+            ?"Updating Hub — it will restart itself to finish"
+            :"Downloading "+a.name+"…");}catch(Throwable ignored){}
         new Thread(()->{
             try{
                 File out=new File(getCacheDir(),a.pkg+".apk");
@@ -509,11 +555,15 @@ public class MainActivity extends Activity {
                 // Write/commit the session on this background thread, never
                 // the UI thread (APK copy+fsync there froze/crashed Hub).
                 try{sessionInstall(a,out);}
-                catch(Exception e){runOnUiThread(()->{busy=false;currentPkg=null;prefs.edit().remove("currentPkg").apply();
+                catch(Throwable e){runOnUiThread(()->{busy=false;currentPkg=null;
+                    prefs.edit().remove("currentPkg").remove("currentSince").commit();
                     try{toast("Install failed: "+e.getMessage());}catch(Throwable ignored){}
                     notify(a.name+" install failed",e.getMessage());
                     if(!updateQueue.isEmpty())queueHandler.postDelayed(()->nextInQueue(),900);});}
-            }catch(Exception e){runOnUiThread(()->{busy=false;currentPkg=null;prefs.edit().remove("currentPkg").apply();
+            // Throwable, not Exception: an Error escaping this thread kills
+            // the whole process — that reads as "Hub crashed on update".
+            }catch(Throwable e){runOnUiThread(()->{busy=false;currentPkg=null;
+                prefs.edit().remove("currentPkg").remove("currentSince").commit();
                 try{toast(a.name+" failed: "+e.getMessage());}catch(Throwable ignored){}
                 notify(a.name+" failed",e.getMessage());
                 if(!updateQueue.isEmpty())queueHandler.postDelayed(()->nextInQueue(),900);});}
@@ -534,24 +584,39 @@ public class MainActivity extends Activity {
 
     void sessionInstall(App a,File apk)throws Exception{
         PackageInstaller pi=getPackageManager().getPackageInstaller();
-        try{for(PackageInstaller.SessionInfo si:pi.getMySessions())try{pi.abandonSession(si.getSessionId());}catch(Exception ignored){}}catch(Exception ignored){}
+        // Abandon only stale sessions. Abandoning an ACTIVE one (confirm
+        // dialog up / committing) yanks it from under the system installer.
+        try{for(PackageInstaller.SessionInfo si:pi.getMySessions())
+            try{if(!si.isActive())pi.abandonSession(si.getSessionId());}catch(Exception ignored){}}catch(Exception ignored){}
         PackageInstaller.SessionParams params=new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-        params.setAppPackageName(a.pkg);
+        if(a.pkg!=null&&!a.pkg.isEmpty())params.setAppPackageName(a.pkg);
         if(Build.VERSION.SDK_INT>=31)try{params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);}catch(Exception ignored){}
         int sid=pi.createSession(params);
-        PackageInstaller.Session session;
-        try{session=pi.openSession(sid);}catch(Exception e){try{pi.abandonSession(sid);}catch(Exception ignored){}throw e;}
-        OutputStream out=session.openWrite("apk",0,apk.length());
-        InputStream in=new FileInputStream(apk);byte[] buf=new byte[16384];int n;
-        while((n=in.read(buf))>0)out.write(buf,0,n);
-        session.fsync(out);out.close();in.close();
-        Intent intent=new Intent(this,InstallReceiver.class);
-        intent.setAction("com.sleekhub.INSTALL_DONE");
-        intent.putExtra("pkg",a.pkg);intent.putExtra("name",a.name);
-        PendingIntent pending=PendingIntent.getBroadcast(this,sid,intent,
-            PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=31?PendingIntent.FLAG_MUTABLE:0));
-        session.commit(pending.getIntentSender());session.close();
-        // busy stays true until InstallReceiver reports the result, then queue continues
+        PackageInstaller.Session session=null;
+        try{
+            session=pi.openSession(sid);
+            try(OutputStream out=session.openWrite("apk",0,apk.length());
+                InputStream in=new FileInputStream(apk)){
+                byte[] buf=new byte[16384];int n;
+                while((n=in.read(buf))>0)out.write(buf,0,n);
+                session.fsync(out);
+            }
+            Intent intent=new Intent(this,InstallReceiver.class);
+            intent.setAction("com.sleekhub.INSTALL_DONE");
+            intent.putExtra("pkg",a.pkg);intent.putExtra("name",a.name);
+            PendingIntent pending=PendingIntent.getBroadcast(this,sid,intent,
+                PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=31?PendingIntent.FLAG_MUTABLE:0));
+            session.commit(pending.getIntentSender());
+        }catch(Throwable e){
+            try{pi.abandonSession(sid);}catch(Throwable ignored){}
+            if(e instanceof Exception)throw (Exception)e;
+            throw new Exception(e);
+        }finally{
+            if(session!=null)try{session.close();}catch(Throwable ignored){}
+        }
+        // busy stays true until InstallReceiver reports the result, then
+        // queue continues. For Hub itself that result can be lost with the
+        // replaced process — ReplacedReceiver + restoreQueue() cover it.
     }
 
     void refresh(boolean manual){

@@ -1,3 +1,29 @@
+# Sleek Hub v0.3.10 — release notes
+
+- **Self-update crash fix (real root cause)** — updating Hub replaces Hub
+  itself: Android kills the process mid-install and the install-result
+  broadcast to Hub's own receiver dies with it, so Hub vanished like a
+  crash and never came back. Worse, the persisted in-flight marker
+  (`currentPkg`, added in v0.3.9) then wedged Hub as busy forever on
+  reopen — every later Update/Update All dead-ended waiting for a result
+  that could never arrive.
+- New `MY_PACKAGE_REPLACED` receiver: the one broadcast guaranteed to reach
+  the new build. It clears the stale marker, posts "Sleek Hub updated",
+  and relaunches Hub so queued updates resume.
+- On open, a leftover in-flight marker for Hub's own package (or older
+  than 15 minutes) is cleared and the queue resumes instead of waiting
+  forever.
+- Queue + in-flight state now written with `commit()`, not async
+  `apply()` that a self-update kill could lose before it flushed.
+- Install thread catches `Throwable`, not just `Exception` — an `Error`
+  escaping that thread killed the whole process mid-update.
+- Session install: streams/session always closed, failed sessions
+  abandoned, and only stale (non-active) sessions are abandoned — never
+  one with its confirm dialog up.
+- Crash log: any future crash saves its stack trace and Hub shows it once
+  on next open, so a crash is diagnosable instead of a mystery.
+- Updating Hub now says up front that it will restart itself to finish.
+
 # Sleek Hub v0.3.9 — release notes
 
 - **Update All with 3+ apps crash fix** — duplicate/stale install results can no longer advance the queue twice into overlapping installs; next install waits 900ms for the installer to settle; session copy/commit moved off the UI thread; stale own sessions abandoned; user-initiated updates request no extra confirm where Android allows; queue + in-flight app persist across activity/process death and resume on reopen (self-update still last).
