@@ -72,9 +72,9 @@
    "version": "0.3.1",
    "code": 301,
    "desc": "Install + update all Sleek apps",
-   "changelog": "v0.3.1: Wear tab + Hub/Wear update section, self-update from Hub, phone-watch file transfer + APK installer both ways",
+   "changelog": "v0.3.1: SLEEKHUB-only ASCII banner re-animated, no white text under banner, Cali quote changes each open, Wear tab + self-update",
    "apkUrl": "https://example.com/hub/apks/sleek-hub-v0.3.1.apk",
-   "sha256": "b457248f595c6001525b67b9d37ceca1921d9ef2605258a80e1a619d36fdc15f",
+   "sha256": "95c9abafe1cc286e10da3d607c19c91ad06bdb133035e1079e88ada797f8d393",
    "size": "481 KB"
   },
   {
@@ -84,7 +84,7 @@
    "version": "0.1.0",
    "code": 100,
    "desc": "Wear OS companion: check/update phone apps, file transfer, APK installer",
-   "changelog": "v0.1.0: first Wear companion \u2014 wrist update checks, update all/per-app, file transfer phone-watch, install APKs both ways, self-update",
+   "changelog": "v0.1.0: Wear OS companion \u2014 check/update Sleek apps from watch, file transfer, phone-to-watch APK install",
    "apkUrl": "https://example.com/hub/apks/sleek-wear-v0.1.0.apk",
    "sha256": "84b8d0b35074ac4a70001bb4e25b73c08e16543840d34a909d3c75be96e486ba",
    "size": "457 KB"

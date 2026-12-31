@@ -16,3 +16,4 @@
   updates; customization themes/fades/ASCII banners from v0.2.0.
 
 By Cali.
+- Cali-style quote on Home, changes every app open (never repeats back-to-back).

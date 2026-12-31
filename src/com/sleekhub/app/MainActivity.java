@@ -89,6 +89,16 @@ public class MainActivity extends Activity {
     SharedPreferences prefs;
     List<App> apps=new ArrayList<>();
     LinearLayout content, dock;
+    static final String[] QUOTES={
+        "Stay sleek, stay dangerous.","Built different, updated daily.",
+        "No icons, no clutter, no mercy.","Phantom mode: quiet, then everywhere.",
+        "Clean UI, dirty work ethic.","If it ain't sleek, it ain't shipped.",
+        "Fox ears up, bugs down.","Dark glass, bright future.",
+        "Update everything, trust nothing stale.","Small app, big main-character energy.",
+        "Violet nights, verified hashes.","We don't do scuffed around here.",
+        "One tap, every app handled.","Loyalty to the build, always.",
+        "Move silent, ship loud.","Cali made it, so it slaps."};
+    String openQuote="";
     String tab="Home";
     boolean busy=false;
     static final String DEFAULT_MANIFEST="https://example.com/hub/catalog.json";
@@ -140,6 +150,9 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle b){super.onCreate(b);
         prefs=getSharedPreferences("hub",MODE_PRIVATE);
+        int qi=(int)(Math.random()*QUOTES.length);
+        if(qi==prefs.getInt("lastQuote",-1))qi=(qi+1)%QUOTES.length;
+        prefs.edit().putInt("lastQuote",qi).apply();openQuote=QUOTES[qi];
         try{poppins=Typeface.createFromAsset(getAssets(),"fonts/poppins_regular.ttf");}catch(Exception ignored){}
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},7);
@@ -243,6 +256,9 @@ public class MainActivity extends Activity {
 
     void renderHome(){
         header("Sleek Hub","All your Sleek apps, one place");
+        TextView quote=tv("\u201C"+openQuote+"\u201D",14,MUTED);
+        quote.setGravity(Gravity.CENTER);quote.setPadding(dp(8),0,dp(8),dp(14));
+        content.addView(quote);
         LinearLayout hero=card();
         int up=updateCount();
         hero.addView(tv(up>0?up+" update"+(up==1?"":"s")+" ready":"Everything up to date",20,TEXT));
