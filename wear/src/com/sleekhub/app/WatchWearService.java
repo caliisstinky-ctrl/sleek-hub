@@ -8,7 +8,8 @@ import java.io.*;
 
 // Watch side: receives status replies, files and APKs from phone.
 public class WatchWearService extends WearableListenerService {
-    @Override public void onMessageReceived(MessageEvent e){
+    @Override public void onMessageReceived(MessageEvent e){try{onMessage(e);}catch(Throwable ignored){}}
+    void onMessage(MessageEvent e){
         String data=new String(e.getData(),java.nio.charset.StandardCharsets.UTF_8);
         if(e.getPath().equals("/sleek/status")){
             getSharedPreferences("wear",MODE_PRIVATE).edit().putString("status",data)
@@ -16,7 +17,8 @@ public class WatchWearService extends WearableListenerService {
             sendBroadcast(new Intent("com.sleekhub.WEAR_STATUS").setPackage(getPackageName()));}
         else if(e.getPath().equals("/sleek/note"))notify("Sleek Hub",data);
     }
-    @Override public void onChannelOpened(ChannelClient.Channel ch){
+    @Override public void onChannelOpened(ChannelClient.Channel ch){try{onChannel(ch);}catch(Throwable ignored){}}
+    void onChannel(ChannelClient.Channel ch){
         String path=ch.getPath();boolean apk=path.startsWith("/sleek/apk/");
         if(!apk&&!path.startsWith("/sleek/file/"))return;
         String name=WearLink.safeName(path,apk?"/sleek/apk/":"/sleek/file/");

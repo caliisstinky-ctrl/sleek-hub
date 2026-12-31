@@ -1,4 +1,4 @@
-# Sleek Wear v0.1.0
+# Sleek Wear v0.1.1
 
 Wear OS companion for Sleek Hub (same package `com.sleekhub.app`, same signer —
 required for the Wearable Data Layer link).

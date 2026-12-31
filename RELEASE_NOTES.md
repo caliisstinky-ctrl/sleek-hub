@@ -1,19 +1,15 @@
-# Sleek Hub v0.3.2 + Sleek Wear v0.1.0 — release notes
+# Sleek Hub v0.3.3 — release notes
 
-- **Sleek Wear companion (new)** — Wear OS app (same package/signer as Hub):
-  check phone Sleek app updates from your wrist, update all or per app,
-  send files to the phone, pick an APK to install on the phone, receive
-  files/APKs from the phone and install them on the watch, self-update
-  from the catalog. Clean Sleek theme, Poppins Regular, round-screen safe.
-- **Hub Wear tab** — connected watch status, ping, install/update Sleek
-  Wear on the watch, send file to watch, install APK on watch, received
-  files list with install-on-phone.
-- **Hub + Wear update section (Home)** — Hub version vs latest, Check now,
-  Update/Reinstall Hub from itself, Sleek Wear version + send-to-watch.
-- Catalog now carries Hub v0.3.2 and Sleek Wear v0.1.0 entries with
-  SHA-256 hashes and changelogs; downloads verified before install.
+- **Wear OS installer crash fix** — tapping Install/update on watch (or
+  Install APK on watch) could crash Hub. Root causes hardened:
+  Play Services' required `GoogleApiActivity` was not declared (crash on
+  the GMS error path), and every Wear link/channel/message/file-picker
+  call was unguarded, so any Play Services, channel, or transfer failure
+  took the app down. All paths now report a plain error toast/notification
+  and Hub stays open.
+- Null display-name guard for picked files; streams/channels always closed.
+- Phone-side Wear service message/channel handlers guarded the same way.
 - Unchanged: no home-screen icons unless ticked per install; Auto/Manual
-  updates; customization themes/fades/ASCII banners from v0.2.0.
+  updates; Hub self-update; Wear companion v0.1.0.
 
 By Cali.
-- Cali-style quote on Home, changes every app open (never repeats back-to-back).

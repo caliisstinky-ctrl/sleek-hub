@@ -116,7 +116,7 @@ public class MainActivity extends Activity {
         Uri uri=data.getData();String name="file";
         try{android.database.Cursor cur=getContentResolver().query(uri,null,null,null,null);
             if(cur!=null&&cur.moveToFirst()){int idx=cur.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
-                if(idx>=0)name=cur.getString(idx);cur.close();}}catch(Exception ignored){}
+                if(idx>=0&&cur.getString(idx)!=null)name=cur.getString(idx);cur.close();}}catch(Exception ignored){}
         boolean apk=req==42||name.toLowerCase().endsWith(".apk");
         toast("Sending "+name+" to phone…");
         WearLink.sendStream(this,(apk?"/sleek/apk/":"/sleek/file/")+WearLink.enc(name),uri,null,m->toast(m));}

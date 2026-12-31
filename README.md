@@ -1,4 +1,4 @@
-# Sleek Hub v0.3.2
+# Sleek Hub v0.3.3
 
 One hub for every Sleek app: install, update (one by one or all), open, uninstall,
 version detection, and a Bugs & Suggestions tab. Clean dark-glass Sleek theme,
@@ -51,7 +51,13 @@ Poppins Regular font binary is not in the repo snapshot; drop
 
 By Cali.
 
-## Wear + self-update (v0.3.2)
+## Wear + self-update (v0.3.3)
+
+v0.3.3: Wear OS installer crash fix — every Wear link/channel/file-picker
+path is guarded so a Play Services or transfer failure shows an error
+instead of crashing Hub; declared the GoogleApiActivity Play Services
+requires; null file-name guard in the picker.
+
 
 Home has a **Hub + Wear updates** section: check now, update/reinstall Hub
 from itself (self-update runs last in Update all), and install/update the

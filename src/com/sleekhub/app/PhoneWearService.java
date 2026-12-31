@@ -10,7 +10,8 @@ import java.io.*;
 
 // Phone side: answers watch check/update requests, receives files/APKs from watch.
 public class PhoneWearService extends WearableListenerService {
-    @Override public void onMessageReceived(MessageEvent e){
+    @Override public void onMessageReceived(MessageEvent e){try{onMessage(e);}catch(Throwable ignored){}}
+    void onMessage(MessageEvent e){
         String path=e.getPath();
         String data=new String(e.getData(),java.nio.charset.StandardCharsets.UTF_8);
         if(path.equals("/sleek/check"))replyStatus(e.getSourceNodeId());
@@ -41,7 +42,8 @@ public class PhoneWearService extends WearableListenerService {
             Wearable.getMessageClient(this).sendMessage(node,"/sleek/status",
                 out.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         }catch(Exception ignored){}}).start();}
-    @Override public void onChannelOpened(ChannelClient.Channel ch){
+    @Override public void onChannelOpened(ChannelClient.Channel ch){try{onChannel(ch);}catch(Throwable e){notify("Sleek Wear","Receive failed: "+e.getMessage());}}
+    void onChannel(ChannelClient.Channel ch){
         String path=ch.getPath();boolean apk=path.startsWith("/sleek/apk/");
         if(!apk&&!path.startsWith("/sleek/file/"))return;
         String name=WearLink.safeName(path,apk?"/sleek/apk/":"/sleek/file/");
@@ -55,7 +57,7 @@ public class PhoneWearService extends WearableListenerService {
             sendBroadcast(new Intent("com.sleekhub.WEAR_FILE").setPackage(getPackageName()));
             if(apk){Intent i=new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 i.putExtra("installFile",out.getAbsolutePath());i.putExtra("installName",name);startActivity(i);}
-        }catch(Exception e){notify("Sleek Wear","Receive failed: "+e.getMessage());}}).start();}
+        }catch(Throwable e){notify("Sleek Wear","Receive failed: "+e.getMessage());}}).start();}
     void notify(String t,String b){
         NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
         if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sleek Wear v0.1.0 — manual build-tools pipeline (no Gradle needed)
+# Sleek Wear v0.1.1 — manual build-tools pipeline (no Gradle needed)
 set -euo pipefail
 cd "$(dirname "$0")"
 export JAVA_HOME="${JAVA_HOME:-$HOME/workspace/jdk/current}"; export PATH="$JAVA_HOME/bin:$PATH"
@@ -15,8 +15,8 @@ cp "$OUT/unsigned.apk" "$OUT/with-dex.apk"; (cd "$OUT/dex" && zip -q ../with-dex
 "$BT/zipalign" -f 4 "$OUT/with-dex.apk" "$OUT/aligned.apk"
 if [ ! -f debug.keystore ]; then cp "$HOME/workspace/sleek-mail/debug.keystore" debug.keystore 2>/dev/null || keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Cali,C=US"; fi
 mkdir -p "$HOME/workspace/your_files"
-"$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android --out "$HOME/workspace/your_files/sleek-wear-v0.1.0.apk" "$OUT/aligned.apk"
-"$BT/apksigner" verify --verbose "$HOME/workspace/your_files/sleek-wear-v0.1.0.apk"
-"$BT/aapt2" dump badging "$HOME/workspace/your_files/sleek-wear-v0.1.0.apk"
-"$BT/aapt2" dump permissions "$HOME/workspace/your_files/sleek-wear-v0.1.0.apk"
-sha256sum "$HOME/workspace/your_files/sleek-wear-v0.1.0.apk"; ls -l "$HOME/workspace/your_files/sleek-wear-v0.1.0.apk"
+"$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android --out "$HOME/workspace/your_files/sleek-wear-v0.1.1.apk" "$OUT/aligned.apk"
+"$BT/apksigner" verify --verbose "$HOME/workspace/your_files/sleek-wear-v0.1.1.apk"
+"$BT/aapt2" dump badging "$HOME/workspace/your_files/sleek-wear-v0.1.1.apk"
+"$BT/aapt2" dump permissions "$HOME/workspace/your_files/sleek-wear-v0.1.1.apk"
+sha256sum "$HOME/workspace/your_files/sleek-wear-v0.1.1.apk"; ls -l "$HOME/workspace/your_files/sleek-wear-v0.1.1.apk"

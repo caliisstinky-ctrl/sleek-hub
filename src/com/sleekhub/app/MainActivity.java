@@ -459,6 +459,7 @@ public class MainActivity extends Activity {
         c.addView(send);
     }
     void sendWearUpdate(App w){
+        if(w==null){toast("No Wear entry in catalog");return;}
         if(w.apkUrl==null||w.apkUrl.isEmpty()){toast("No Wear download in catalog yet");return;}
         toast("Downloading Sleek Wear v"+w.version+"…");
         new Thread(()->{try{File out=new File(getCacheDir(),"sleek-wear.apk");download(w.apkUrl,out);
@@ -466,7 +467,7 @@ public class MainActivity extends Activity {
                 throw new Exception("Hash mismatch — blocked");
             runOnUiThread(()->WearLink.sendStream(this,"/sleek/apk/"+WearLink.enc("sleek-wear-v"+w.version+".apk"),
                 null,out,m->{toast(m);notify("Sleek Wear",m);}));
-        }catch(Exception e){runOnUiThread(()->toast("Wear update failed: "+e.getMessage()));}}).start();}
+        }catch(Throwable e){runOnUiThread(()->toast("Wear update failed: "+e.getMessage()));}}).start();}
     String wearStatus="Checking watch…";
     void renderWear(){
         header("Wear","Watch companion, files + installs");
@@ -505,14 +506,15 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int req,int res,Intent data){
         super.onActivityResult(req,res,data);
         if(res!=RESULT_OK||data==null||data.getData()==null)return;
-        Uri uri=data.getData();String name="file";
+        Uri uri=data.getData();String name="file";try{
         try{android.database.Cursor cur=getContentResolver().query(uri,null,null,null,null);
             if(cur!=null&&cur.moveToFirst()){int idx=cur.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
-                if(idx>=0)name=cur.getString(idx);cur.close();}}catch(Exception ignored){}
+                if(idx>=0&&cur.getString(idx)!=null)name=cur.getString(idx);cur.close();}}catch(Exception ignored){}
         boolean apk=req==42||name.toLowerCase().endsWith(".apk");
         toast("Sending "+name+" to watch…");
         WearLink.sendStream(this,(apk?"/sleek/apk/":"/sleek/file/")+WearLink.enc(name),uri,null,
-            m->{toast(m);notify("Sleek Wear",m);});}
+            m->{toast(m);notify("Sleek Wear",m);});
+        }catch(Throwable e){toast("Wear send failed: "+e.getMessage());}}
 
     void renderBugs(){
         header("Bugs & Suggestions","Pick an app — version fills itself in");
@@ -598,7 +600,7 @@ public class MainActivity extends Activity {
         t.setPadding(0,dp(6),0,0);c3.addView(t);
         LinearLayout c4=card();
         c4.addView(tv("About",16,TEXT));
-        TextView a=tv("Sleek Hub v0.3.2 · by Cali\nDownloads are SHA-256 checked when the manifest provides a hash.",13,MUTED);
+        TextView a=tv("Sleek Hub v0.3.3 · by Cali\nDownloads are SHA-256 checked when the manifest provides a hash.",13,MUTED);
         a.setPadding(0,dp(6),0,0);c4.addView(a);
     }
 
