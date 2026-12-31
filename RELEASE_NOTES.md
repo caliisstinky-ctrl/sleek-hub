@@ -1,3 +1,7 @@
+# Sleek Hub v0.3.9 — release notes
+
+- **Update All with 3+ apps crash fix** — duplicate/stale install results can no longer advance the queue twice into overlapping installs; next install waits 900ms for the installer to settle; session copy/commit moved off the UI thread; stale own sessions abandoned; user-initiated updates request no extra confirm where Android allows; queue + in-flight app persist across activity/process death and resume on reopen (self-update still last).
+
 # Sleek Hub v0.3.8 — release notes
 
 - **Update all crash/stall fix** — queue building is guarded and snapshot-based, install early-returns (no download / install permission) now advance or clear the queue instead of leaving Hub busy, failed install sessions are abandoned, and the install-result receiver can no longer crash Hub or leave the queue stuck (confirm-intent failures report back and the next update continues). Self-update still runs last.

@@ -104,10 +104,12 @@ public class MainActivity extends Activity {
     String openQuote="";
     String tab="Home";
     boolean busy=false;
-    static final String DEFAULT_MANIFEST="https://murder.pics/hub/catalog.json";
+    static final String DEFAULT_MANIFEST="https://example.com/hub/catalog.json";
     String manifestUrl(){String u=prefs.getString("manifestUrl","").trim();return u.isEmpty()?DEFAULT_MANIFEST:u;}
     BroadcastReceiver resultReceiver;
     ArrayDeque<App> updateQueue=new ArrayDeque<>();
+    String currentPkg=null; boolean advancing=false;
+    final android.os.Handler queueHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     Set<String> autoTried=new HashSet<>();
     boolean autoMode(){return prefs.getString("updateMode","manual").equals("auto");}
 
@@ -172,12 +174,19 @@ public class MainActivity extends Activity {
         dlp.setMargins(dp(16),0,dp(16),dp(16));root.addView(dock,dlp);
         setContentView(root);
         resultReceiver=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){
-            busy=false;try{render();}catch(Throwable ignored){}
-            if(!updateQueue.isEmpty())nextInQueue();
+            String pkg=i.getStringExtra("pkg");
+            // Duplicate/stale results (pending-action + final, or a session
+            // abandoned earlier) must not advance the queue twice: that
+            // started overlapping installs and crashed Update All past 2 apps.
+            if(currentPkg!=null&&pkg!=null&&!pkg.equals(currentPkg))return;
+            if(!busy&&currentPkg==null)return;
+            busy=false;currentPkg=null;prefs.edit().remove("currentPkg").apply();saveQueue();
+            try{render();}catch(Throwable ignored){}
+            if(!updateQueue.isEmpty())queueHandler.postDelayed(()->nextInQueue(),900);
             else if(prefs.getBoolean("autocheck",true))refresh(false);}};
         if(Build.VERSION.SDK_INT>=33)registerReceiver(resultReceiver,new IntentFilter("com.sleekhub.INSTALL_RESULT"),Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(resultReceiver,new IntentFilter("com.sleekhub.INSTALL_RESULT"));
-        render();
+        render();restoreQueue();
         if(prefs.getBoolean("autocheck",true))refresh(false);
         handleIntent(getIntent());
     }
@@ -194,7 +203,7 @@ public class MainActivity extends Activity {
             toast("Allow Hub to install apps, then try again");
             try{startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}return;}
         busy=true;new Thread(()->{try{App a=new App(new JSONObject());a.name=name==null?apk.getName():name;a.pkg="";
-            runOnUiThread(()->{try{sessionInstall(a,apk);}catch(Exception e){busy=false;toast("Install failed: "+e.getMessage());}});
+            try{sessionInstall(a,apk);}catch(Exception e){runOnUiThread(()->{busy=false;toast("Install failed: "+e.getMessage());});}
         }catch(Exception e){busy=false;}}).start();}
     @Override protected void onDestroy(){stopAnim();try{if(resultReceiver!=null)unregisterReceiver(resultReceiver);}catch(Exception ignored){}super.onDestroy();}
     @Override protected void onPause(){stopAnim();super.onPause();}
@@ -461,22 +470,32 @@ public class MainActivity extends Activity {
         updateQueue.clear();App self=null;
         for(App a:new java.util.ArrayList<>(apps))try{if(hasUpdate(a)){if(a.pkg.equals(getPackageName()))self=a;else updateQueue.add(a);}}catch(Throwable ignored){}
         if(self!=null)updateQueue.add(self); // self-update last: it restarts Hub
+        saveQueue();
         if(updateQueue.isEmpty()){toast("Nothing to update");return;}
         toast(updateQueue.size()+" update(s) queued");nextInQueue();
         }catch(Throwable e){busy=false;updateQueue.clear();toast("Update all failed: "+e.getMessage());}}
-    void nextInQueue(){try{App a=updateQueue.poll();if(a!=null)install(a,false);}
-        catch(Throwable e){busy=false;toast("Update failed: "+e.getMessage());if(!updateQueue.isEmpty())nextInQueue();}}
+    void saveQueue(){try{StringBuilder sb=new StringBuilder();for(App a:updateQueue){if(sb.length()>0)sb.append(',');sb.append(a.pkg);}prefs.edit().putString("updateQueuePkgs",sb.toString()).apply();}catch(Throwable ignored){}}
+    void restoreQueue(){try{if(busy||!updateQueue.isEmpty())return;
+        String cur=prefs.getString("currentPkg","");if(cur!=null&&!cur.isEmpty()){currentPkg=cur;busy=true;return;} // install still in flight; its result advances us
+        String q=prefs.getString("updateQueuePkgs","");if(q==null||q.isEmpty())return;
+        for(String pkg:q.split(","))for(App a:apps)if(a.pkg.equals(pkg)&&!a.wear&&hasUpdate(a))updateQueue.add(a);
+        if(!updateQueue.isEmpty()){toast(updateQueue.size()+" update(s) resumed");queueHandler.postDelayed(()->nextInQueue(),900);}}catch(Throwable ignored){}}
+    void nextInQueue(){if(busy||advancing)return;advancing=true;
+        try{App a=updateQueue.poll();saveQueue();if(a!=null)install(a,false);}
+        catch(Throwable e){busy=false;currentPkg=null;try{toast("Update failed: "+e.getMessage());}catch(Throwable ignored){}
+            if(!updateQueue.isEmpty())queueHandler.postDelayed(()->nextInQueue(),900);}
+        finally{advancing=false;}}
 
     void install(App a,boolean addIcon){
         if(busy){toast("Already working on an install");return;}
         if(a.apkUrl==null||a.apkUrl.isEmpty()){
             toast("No download in catalog yet for "+a.name+" — set a manifest URL in Settings and Refresh");
-            if(!updateQueue.isEmpty())nextInQueue();return;}
+            currentPkg=null;if(!updateQueue.isEmpty())queueHandler.postDelayed(()->nextInQueue(),400);return;}
         if(Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
             toast("Allow Hub to install apps, then try again");
             try{startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}
-            updateQueue.clear();return;}
-        busy=true;toast("Downloading "+a.name+"…");
+            updateQueue.clear();saveQueue();currentPkg=null;return;}
+        busy=true;currentPkg=a.pkg;prefs.edit().putString("currentPkg",a.pkg).apply();try{toast("Downloading "+a.name+"…");}catch(Throwable ignored){}
         new Thread(()->{
             try{
                 File out=new File(getCacheDir(),a.pkg+".apk");
@@ -487,11 +506,17 @@ public class MainActivity extends Activity {
                         throw new Exception("Hash mismatch — download blocked");
                 }
                 prefs.edit().putBoolean("pin_"+a.pkg,addIcon).apply();
-                runOnUiThread(()->{try{sessionInstall(a,out);}
-                    catch(Exception e){busy=false;toast("Install failed: "+e.getMessage());
-                        notify(a.name+" install failed",e.getMessage());nextInQueue();}});
-            }catch(Exception e){runOnUiThread(()->{busy=false;
-                toast(a.name+" failed: "+e.getMessage());notify(a.name+" failed",e.getMessage());nextInQueue();});}
+                // Write/commit the session on this background thread, never
+                // the UI thread (APK copy+fsync there froze/crashed Hub).
+                try{sessionInstall(a,out);}
+                catch(Exception e){runOnUiThread(()->{busy=false;currentPkg=null;prefs.edit().remove("currentPkg").apply();
+                    try{toast("Install failed: "+e.getMessage());}catch(Throwable ignored){}
+                    notify(a.name+" install failed",e.getMessage());
+                    if(!updateQueue.isEmpty())queueHandler.postDelayed(()->nextInQueue(),900);});}
+            }catch(Exception e){runOnUiThread(()->{busy=false;currentPkg=null;prefs.edit().remove("currentPkg").apply();
+                try{toast(a.name+" failed: "+e.getMessage());}catch(Throwable ignored){}
+                notify(a.name+" failed",e.getMessage());
+                if(!updateQueue.isEmpty())queueHandler.postDelayed(()->nextInQueue(),900);});}
         }).start();
     }
     void download(String url,File out)throws Exception{
@@ -509,8 +534,10 @@ public class MainActivity extends Activity {
 
     void sessionInstall(App a,File apk)throws Exception{
         PackageInstaller pi=getPackageManager().getPackageInstaller();
+        try{for(PackageInstaller.SessionInfo si:pi.getMySessions())try{pi.abandonSession(si.getSessionId());}catch(Exception ignored){}}catch(Exception ignored){}
         PackageInstaller.SessionParams params=new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(a.pkg);
+        if(Build.VERSION.SDK_INT>=31)try{params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);}catch(Exception ignored){}
         int sid=pi.createSession(params);
         PackageInstaller.Session session;
         try{session=pi.openSession(sid);}catch(Exception e){try{pi.abandonSession(sid);}catch(Exception ignored){}throw e;}

@@ -24,6 +24,7 @@ public class InstallReceiver extends BroadcastReceiver {
             }
             return;
         }
+        ctx.getSharedPreferences("hub", Context.MODE_PRIVATE).edit().remove("currentPkg").apply();
         boolean ok = status == PackageInstaller.STATUS_SUCCESS;
         Intent done = new Intent("com.sleekhub.INSTALL_RESULT");
         done.setPackage(ctx.getPackageName());
