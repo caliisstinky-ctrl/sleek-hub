@@ -1,4 +1,4 @@
-# Sleek Hub v0.3.6
+# Sleek Hub v0.3.7
 
 One hub for every Sleek app: install, update (one by one or all), open, uninstall,
 version detection, and a Bugs & Suggestions tab. Clean dark-glass Sleek theme,
@@ -78,7 +78,7 @@ and lists files/APKs received from the watch (installable on the phone).
 Watch source lives in `wear/` — same package/signer, Wearable Data Layer
 messages + channels. No icons are added anywhere unless ticked per install.
 
-## Wear install via wireless ADB (v0.3.6)
+## Wear install via wireless ADB (v0.3.7)
 
 First install on a watch cannot use the Wearable Data Layer — channels only
 reach the same app already installed on the watch. So Hub now installs the

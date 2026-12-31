@@ -1,3 +1,20 @@
+# Sleek Hub v0.3.7 — release notes
+
+- **Find watch actually finds the watch now** — root cause: the ADB
+  library's mDNS helper only reports a wireless-debugging service whose
+  IP matches one of the phone's own addresses (it is built for pairing a
+  phone with itself), so a watch on another IP on the same Wi-Fi was
+  silently dropped. Hub now runs its own discovery: Android NSD for
+  `_adb-tls-connect` / `_adb-tls-pairing` (serialized resolves) plus a
+  raw mDNS multicast fallback, live status while searching (phone Wi-Fi
+  IP shown), and the phone's own service is tagged/ignored instead of
+  being mistaken for the watch.
+- **Manual IP fallback that works** — paste the whole `IP:port` string
+  from the watch's Wireless debugging screen into Watch IP and Hub
+  splits it; new **Test connection** button probes the watch before
+  pairing so a wrong IP/port or AP isolation says so plainly. Pairing
+  port is remembered now too.
+
 # Sleek Hub v0.3.6 — release notes
 
 - **Wear install actually transfers + installs now** — root cause: the

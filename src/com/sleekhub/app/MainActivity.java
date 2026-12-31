@@ -656,35 +656,67 @@ public class MainActivity extends Activity {
             ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0,dp(8),0,0);e.setLayoutParams(lp);return e;}
     int parsePort(EditText e){try{return Integer.parseInt(e.getText().toString().trim());}catch(Exception x){return 0;}}
+    // Manual fallback: watch shows "192.168.1.7:37123" as one string —
+    // accept pasting that whole thing into the IP field and split it.
+    String[] splitHostPort(EditText host,EditText portField){
+        String h=host.getText().toString().trim();
+        int i=h.lastIndexOf(':');
+        if(i>0&&h.indexOf(':')==i){String p=h.substring(i+1).trim();
+            if(p.matches("\\d{1,5}")){h=h.substring(0,i).trim();
+                host.setText(h);
+                if(portField!=null&&portField.getText().toString().trim().isEmpty())
+                    portField.setText(p);}}
+        return new String[]{h};}
     void renderWearAdbCard(App w){
         LinearLayout c=card();c.addView(tv("Install on watch (wireless ADB)",16,TEXT));
-        TextView hint=tv("Same method as Wear Installer. On the watch: Settings → Developer options → turn on ADB debugging + Wireless debugging (same Wi-Fi as phone). Tap Find watch, then Pair new device on the watch and enter its code + pairing port here. Pairing is one-time.",13,MUTED);
+        TextView hint=tv("Same method as Wear Installer. On the watch: Settings → Developer options → turn on ADB debugging + Wireless debugging (same Wi-Fi as phone, watch awake). Tap Find watch. If it still can't see the watch, type it manually: the watch's main Wireless debugging screen shows IP address & port (e.g. 192.168.1.7:37123) — paste that whole thing into Watch IP and Hub splits it. Pair new device on the watch shows a different port + 6-digit code. Pairing is one-time.",13,MUTED);
         hint.setPadding(0,dp(6),0,dp(4));c.addView(hint);
         EditText host=adbField("Watch IP (e.g. 192.168.1.7)",prefs.getString("adbHost",""),false);
         EditText connPort=adbField("Connect port (main Wireless debugging screen)",
             prefs.getInt("adbPort",0)>0?""+prefs.getInt("adbPort",0):"",true);
-        EditText pairPort=adbField("Pairing port (Pair new device screen)","",true);
+        EditText pairPort=adbField("Pairing port (Pair new device screen)",
+            prefs.getInt("adbPairPort",0)>0?""+prefs.getInt("adbPairPort",0):"",true);
         EditText pairCode=adbField("Pairing code (6 digits)","",true);
         c.addView(host);c.addView(connPort);c.addView(pairPort);c.addView(pairCode);
         TextView status=tv(prefs.getString("adbStatus",""),13,MUTED);
         status.setPadding(0,dp(10),0,0);
         Button find=btn("Find watch on Wi-Fi",false);
-        find.setOnClickListener(v->{status.setText("Searching… (watch Wireless debugging must be on)");
-            new Thread(()->{List<String> found=WearAdb.discover(this,6000);
-                runOnUiThread(()->{
-                    if(found.isEmpty()){status.setText("No watch found — same Wi-Fi? Wireless debugging on? You can type IP/ports manually.");return;}
+        find.setOnClickListener(v->{find.setEnabled(false);
+            status.setText("Searching… (watch Wireless debugging on + awake)");
+            new Thread(()->{List<String> found=WearAdb.discover(this,12000,
+                    m->runOnUiThread(()->status.setText(m)));
+                runOnUiThread(()->{find.setEnabled(true);
+                    boolean any=false,selfOnly=false;
                     for(String e:found){String[] parts=e.split(" ");String[] hp=parts[1].split(":");
-                        host.setText(hp[0]);
+                        if(parts[0].endsWith("-self")){selfOnly=true;continue;}
+                        any=true;host.setText(hp[0]);
                         if(parts[0].equals("connect"))connPort.setText(hp[1]);
                         else pairPort.setText(hp[1]);}
-                    status.setText("Found: "+found+" — now Pair new device on watch, enter code, tap Pair.");});
+                    if(any){prefs.edit().putString("adbHost",host.getText().toString().trim())
+                            .putInt("adbPort",parsePort(connPort))
+                            .putInt("adbPairPort",parsePort(pairPort)).apply();
+                        status.setText("Found watch: "+found+" — now Pair new device on watch, enter code, tap Pair.");}
+                    else status.setText((selfOnly
+                        ?"Only found this phone's own wireless debugging, not the watch. "
+                        :"No watch found. ")
+                        +"Check: watch Wireless debugging ON + screen awake, same Wi-Fi (not guest/VPN), "
+                        +"then Find again — or type the IP:port from the watch's Wireless debugging screen manually below and tap Test connection.");});
             }).start();});
+        Button test=btn("Test connection (manual IP/port)",false);
+        test.setOnClickListener(v->{
+            String[] hp=splitHostPort(host,connPort);
+            if(hp[0].isEmpty()||parsePort(connPort)<=0){
+                toast("Type watch IP + connect port first (or paste IP:port into Watch IP)");return;}
+            prefs.edit().putString("adbHost",hp[0]).putInt("adbPort",parsePort(connPort)).apply();
+            status.setText("Testing "+hp[0]+":"+connPort.getText().toString().trim()+"…");
+            new Thread(()->{String r=WearAdb.probe(hp[0],parsePort(connPort));
+                runOnUiThread(()->status.setText(r));}).start();});
         Button pair=btn("Pair with watch",false);
         pair.setOnClickListener(v->{
-            String h=host.getText().toString().trim();int pp=parsePort(pairPort);
+            String h=splitHostPort(host,null)[0];int pp=parsePort(pairPort);
             String code=pairCode.getText().toString().trim();
             if(h.isEmpty()||pp<=0||code.isEmpty()){toast("Need watch IP, pairing port + code");return;}
-            prefs.edit().putString("adbHost",h).apply();
+            prefs.edit().putString("adbHost",h).putInt("adbPairPort",pp).apply();
             status.setText("Pairing… keep watch screen awake");
             new Thread(()->{boolean ok=WearAdb.pair(this,h,pp,code,
                     m->runOnUiThread(()->status.setText(m)));
@@ -693,8 +725,8 @@ public class MainActivity extends Activity {
             }).start();});
         Button inst=btn("Install Sleek Wear via ADB",true);
         inst.setOnClickListener(v->{
-            String h=host.getText().toString().trim();int cp=parsePort(connPort);
-            if(h.isEmpty()||cp<=0){toast("Need watch IP + connect port (Find watch fills them)");return;}
+            String h=splitHostPort(host,connPort)[0];int cp=parsePort(connPort);
+            if(h.isEmpty()||cp<=0){toast("Need watch IP + connect port (Find watch fills them, or paste IP:port)");return;}
             prefs.edit().putString("adbHost",h).putInt("adbPort",cp).apply();
             String pending=prefs.getString("pendingWearApk","");
             File apk=pending.isEmpty()?null:new File(pending);
@@ -708,7 +740,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{if(ok){notify("Sleek Wear","Installed on watch ✓");
                     prefs.edit().putString("adbStatus","Installed on watch ✓").apply();}});
             }).start();});
-        for(Button b:new Button[]{find,pair,inst}){
+        for(Button b:new Button[]{find,test,pair,inst}){
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.setMargins(0,dp(8),0,0);b.setLayoutParams(lp);c.addView(b);}
