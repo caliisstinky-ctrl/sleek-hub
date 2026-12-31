@@ -1,4 +1,4 @@
 build/
 *.apk
-*.keystore
-assets/fonts/*.ttf
+*.idsig
+debug.keystore

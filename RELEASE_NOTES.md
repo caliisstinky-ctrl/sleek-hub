@@ -1,27 +1,18 @@
-# Sleek Hub v0.2.0 — release notes
+# Sleek Hub v0.3.1 + Sleek Wear v0.1.0 — release notes
 
-Customization update:
-
-- **11 preset themes** — Sleek (default), Phantom Violet, Cyber Mask, Mono
-  AMOLED, Monet, Ultraviolet, Ember, Sakura Night, Aurora, Glacier, Nebula.
-- **Monet** — wallpaper colors first, system dynamic fallback; Settings shows
-  the detected wallpaper hex and can re-read it. Monet works as a theme and
-  as a color fade.
-- **8 color fades** — Theme / Sleek / Phantom / Sunset / Ocean / Aurora /
-  Mono / Monet, with gradient previews; fades recolor buttons, dock, cards
-  and the banner together.
-- **Omarchy-style animated ASCII banner** — 12 original presets (Sleek
-  Blocks, Terminal Fox, BBS Login, Starfield, Matrix Rain, Waveform, Sakura
-  Drift, Cassette, Moon Post, Heartbeat, Grid Scan, Minimal Prompt), drawn
-  in monospace with a 3-stop theme/fade/Monet gradient + shine sweep, scaled
-  to screen width. Live preview in Settings.
-- **Banner controls** — show/hide, animate on/off, Home-only or every tab,
-  size (Small/Medium/Large), speed (Slow/Normal/Fast).
-- **Layout controls** — card corners (Sharp/Sleek/Round), card style
-  (Glass/Flat/Outline), compact layout toggle.
-- Every setting is wired, applies instantly, and survives upgrades.
-  Poppins Regular everywhere (ASCII art stays monospace so it lines up).
+- **Sleek Wear companion (new)** — Wear OS app (same package/signer as Hub):
+  check phone Sleek app updates from your wrist, update all or per app,
+  send files to the phone, pick an APK to install on the phone, receive
+  files/APKs from the phone and install them on the watch, self-update
+  from the catalog. Clean Sleek theme, Poppins Regular, round-screen safe.
+- **Hub Wear tab** — connected watch status, ping, install/update Sleek
+  Wear on the watch, send file to watch, install APK on watch, received
+  files list with install-on-phone.
+- **Hub + Wear update section (Home)** — Hub version vs latest, Check now,
+  Update/Reinstall Hub from itself, Sleek Wear version + send-to-watch.
+- Catalog now carries Hub v0.3.1 and Sleek Wear v0.1.0 entries with
+  SHA-256 hashes and changelogs; downloads verified before install.
 - Unchanged: no home-screen icons unless ticked per install; Auto/Manual
-  updates; SHA-256 verified downloads.
+  updates; customization themes/fades/ASCII banners from v0.2.0.
 
 By Cali.

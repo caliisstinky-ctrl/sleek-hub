@@ -91,17 +91,17 @@ public class MainActivity extends Activity {
     LinearLayout content, dock;
     String tab="Home";
     boolean busy=false;
-    static final String DEFAULT_MANIFEST="https://example.com/hub/catalog.json";
+    static final String DEFAULT_MANIFEST="https://murder.pics/hub/catalog.json";
     String manifestUrl(){String u=prefs.getString("manifestUrl","").trim();return u.isEmpty()?DEFAULT_MANIFEST:u;}
     BroadcastReceiver resultReceiver;
     ArrayDeque<App> updateQueue=new ArrayDeque<>();
     Set<String> autoTried=new HashSet<>();
     boolean autoMode(){return prefs.getString("updateMode","manual").equals("auto");}
 
-    static class App{String name,pkg,version,desc,changelog,apkUrl,sha256,size; long code;
+    static class App{String name,pkg,version,desc,changelog,apkUrl,sha256,size; long code; boolean wear;
         App(JSONObject o){name=o.optString("name");pkg=o.optString("pkg");version=o.optString("version");
             code=o.optLong("code");desc=o.optString("desc");changelog=o.optString("changelog");
-            apkUrl=o.optString("apkUrl");sha256=o.optString("sha256");size=o.optString("size");}}
+            apkUrl=o.optString("apkUrl");sha256=o.optString("sha256");size=o.optString("size");wear=o.optBoolean("wear");}}
 
     int dp(int v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
     GradientDrawable cardBg(int r){
@@ -133,7 +133,9 @@ public class MainActivity extends Activity {
     long installedCode(String pkg){try{PackageInfo pi=getPackageManager().getPackageInfo(pkg,0);
         return Build.VERSION.SDK_INT>=28?pi.getLongVersionCode():pi.versionCode;}catch(Exception e){return -1;}}
     String installedVersion(String pkg){try{return getPackageManager().getPackageInfo(pkg,0).versionName;}catch(Exception e){return null;}}
-    boolean hasUpdate(App a){long i=installedCode(a.pkg);return i>=0&&a.code>i;}
+    boolean hasUpdate(App a){if(a.wear)return false;long i=installedCode(a.pkg);return i>=0&&a.code>i;}
+    App wearApp(){for(App a:apps)if(a.wear)return a;return null;}
+    App selfApp(){for(App a:apps)if(!a.wear&&a.pkg.equals(getPackageName()))return a;return null;}
     int updateCount(){int n=0;for(App a:apps)if(hasUpdate(a))n++;return n;}
 
     @Override protected void onCreate(Bundle b){super.onCreate(b);
@@ -161,7 +163,23 @@ public class MainActivity extends Activity {
         else registerReceiver(resultReceiver,new IntentFilter("com.sleekhub.INSTALL_RESULT"));
         render();
         if(prefs.getBoolean("autocheck",true))refresh(false);
+        handleIntent(getIntent());
     }
+    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);handleIntent(i);}
+    void handleIntent(Intent i){if(i==null)return;
+        String pkg=i.getStringExtra("wearUpdate");
+        if(pkg!=null){for(App a:apps)if(a.pkg.equals(pkg)&&!a.wear){toast("Watch: updating "+a.name);install(a,false);return;}
+            toast("Watch update: app not in catalog");}
+        if(i.getStringExtra("wearUpdateAll")!=null){toast("Watch: update all");updateAll();}
+        String f=i.getStringExtra("installFile");
+        if(f!=null)installFile(new File(f),i.getStringExtra("installName"));}
+    void installFile(File apk,String name){
+        if(Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
+            toast("Allow Hub to install apps, then try again");
+            try{startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}return;}
+        busy=true;new Thread(()->{try{App a=new App(new JSONObject());a.name=name==null?apk.getName():name;a.pkg="";
+            runOnUiThread(()->{try{sessionInstall(a,apk);}catch(Exception e){busy=false;toast("Install failed: "+e.getMessage());}});
+        }catch(Exception e){busy=false;}}).start();}
     @Override protected void onDestroy(){stopAnim();try{if(resultReceiver!=null)unregisterReceiver(resultReceiver);}catch(Exception ignored){}super.onDestroy();}
     @Override protected void onPause(){stopAnim();super.onPause();}
     @Override protected void onResume(){super.onResume();if(content!=null)render();}
@@ -195,23 +213,26 @@ public class MainActivity extends Activity {
         content.setPadding(dp(compact()?14:20),dp(compact()?16:24),dp(compact()?14:20),dp(110));
         dock.setBackground(cardBg(cornerDp()+4));
         content.removeAllViews();dock.removeAllViews();bannerView=null;
-        for(String t:new String[]{"Home","Apps","Bugs","Settings"}){
+        for(String t:new String[]{"Home","Apps","Wear","Bugs","Settings"}){
             Button b=btn(t,t.equals(tab));b.setTextSize(13);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1);
             lp.setMargins(dp(2),0,dp(2),0);dock.addView(b,lp);
             b.setOnClickListener(v->{tab=t;render();});}
         if(tab.equals("Home"))renderHome();
         else if(tab.equals("Apps"))renderApps();
+        else if(tab.equals("Wear"))renderWear();
         else if(tab.equals("Bugs"))renderBugs();
         else renderSettings();
         startAnim();
     }
     void header(String title,String sub){
-        if(prefs.getBoolean("bannerOn",true)&&(tab.equals("Home")||prefs.getBoolean("bannerAll",false))){
+        boolean showBanner=prefs.getBoolean("bannerOn",true)&&(tab.equals("Home")||prefs.getBoolean("bannerAll",false));
+        if(showBanner){
             bannerView=new BannerView(this);
             LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
-            blp.setMargins(0,0,0,dp(16));content.addView(bannerView,blp);}
+            blp.setMargins(0,0,0,dp(16));content.addView(bannerView,blp);
+            return;} // banner is the header — no white title/subtitle under it
         content.addView(tv(title,28,TEXT));
         TextView s=tv(sub,14,MUTED);s.setPadding(0,dp(2),0,dp(16));content.addView(s);}
     LinearLayout card(){LinearLayout c=new LinearLayout(this);c.setOrientation(LinearLayout.VERTICAL);
@@ -235,6 +256,7 @@ public class MainActivity extends Activity {
         lp.setMargins(0,0,dp(8),0);row.addView(all,lp);
         row.addView(ref,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
         hero.addView(row);
+        renderUpdateSection();
         for(App a:apps)appRow(a);
     }
     void renderApps(){
@@ -245,14 +267,14 @@ public class MainActivity extends Activity {
         LinearLayout c=card();c.setOrientation(LinearLayout.HORIZONTAL);c.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout mid=new LinearLayout(this);mid.setOrientation(LinearLayout.VERTICAL);
         mid.addView(tv(a.name,17,TEXT));
-        long inst=installedCode(a.pkg);
-        String state=inst<0?"Not installed · v"+a.version:hasUpdate(a)?
+        long inst=a.wear?-2:installedCode(a.pkg);
+        String state=a.wear?"Wear OS companion · latest v"+a.version+" · sends to watch":inst<0?"Not installed · v"+a.version:hasUpdate(a)?
             "v"+installedVersion(a.pkg)+" → v"+a.version+" available":"v"+installedVersion(a.pkg)+" · up to date";
         mid.addView(tv(state,13,hasUpdate(a)?PINK:MUTED));
         c.addView(mid,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
-        String label=inst<0?"Get":hasUpdate(a)?"Update":"Open";
+        String label=a.wear?"Send":inst<0?"Get":hasUpdate(a)?"Update":"Open";
         Button b=btn(label,!label.equals("Open"));
-        b.setOnClickListener(v->{if(label.equals("Open"))openApp(a);else showSheet(a);});
+        b.setOnClickListener(v->{if(a.wear)sendWearUpdate(a);else if(label.equals("Open"))openApp(a);else showSheet(a);});
         c.addView(b);
         c.setOnClickListener(v->showSheet(a));
     }
@@ -263,7 +285,7 @@ public class MainActivity extends Activity {
         c.setBackground(cardBg(cornerDp()+4));c.setPadding(dp(22),dp(20),dp(22),dp(20));
         c.addView(tv(a.name,22,TEXT));
         long inst=installedCode(a.pkg);
-        TextView meta=tv((inst<0?"Not installed":"Installed v"+installedVersion(a.pkg))+" · Latest v"+a.version
+        TextView meta=tv((a.wear?"Wear OS companion":inst<0?"Not installed":"Installed v"+installedVersion(a.pkg))+" · Latest v"+a.version
             +(a.size.isEmpty()?"":" · "+a.size),13,MUTED);meta.setPadding(0,dp(4),0,dp(10));c.addView(meta);
         if(!a.desc.isEmpty()){TextView t=tv(a.desc,14,TEXT);t.setPadding(0,0,0,dp(8));c.addView(t);}
         if(!a.changelog.isEmpty()){TextView t=tv("What's new: "+a.changelog,13,MUTED);t.setPadding(0,0,0,dp(12));c.addView(t);}
@@ -275,9 +297,9 @@ public class MainActivity extends Activity {
         TextView note=tv("Off by default — Hub never adds icons unless you tick this.",12,MUTED);
         note.setPadding(dp(36),0,0,dp(14));c.addView(note);
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
-        String label=inst<0?"Get":hasUpdate(a)?"Update":"Reinstall";
+        String label=a.wear?"Send to watch":inst<0?"Get":hasUpdate(a)?"Update":"Reinstall";
         Button main=btn(label,true);
-        main.setOnClickListener(v->{d.dismiss();install(a,iconBox.isChecked());});
+        main.setOnClickListener(v->{d.dismiss();if(a.wear)sendWearUpdate(a);else install(a,iconBox.isChecked());});
         row.addView(main,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
         if(inst>=0){Button open=btn("Open",false);open.setOnClickListener(v->{d.dismiss();openApp(a);});
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1);
@@ -342,7 +364,7 @@ public class MainActivity extends Activity {
     void download(String url,File out)throws Exception{
         HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
         c.setConnectTimeout(15000);c.setReadTimeout(60000);
-        c.setRequestProperty("User-Agent","SleekHub/0.2.0");
+        c.setRequestProperty("User-Agent","SleekHub/0.3.0");
         if(c.getResponseCode()/100!=2)throw new Exception("HTTP "+c.getResponseCode());
         InputStream in=c.getInputStream();FileOutputStream fos=new FileOutputStream(out);
         byte[] buf=new byte[16384];int n;while((n=in.read(buf))>0)fos.write(buf,0,n);
@@ -394,6 +416,86 @@ public class MainActivity extends Activity {
                 }});
         }catch(Exception e){runOnUiThread(()->{if(manual)toast("Refresh failed: "+e.getMessage());});}}).start();
     }
+
+
+    // ---- Updates section: Hub self-update + Wear companion ----
+    void renderUpdateSection(){
+        LinearLayout c=card();c.addView(tv("Hub + Wear updates",16,TEXT));
+        App self=selfApp();
+        String cur=installedVersion(getPackageName());
+        TextView t=tv("Sleek Hub v"+cur+(self==null?"":" · latest v"+self.version)
+            +(self!=null&&hasUpdate(self)?" · update ready":" · up to date"),13,MUTED);
+        t.setPadding(0,dp(6),0,dp(10));c.addView(t);
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+        Button chk=btn("Check now",false);chk.setOnClickListener(v->refresh(true));
+        Button upd=btn(self!=null&&hasUpdate(self)?"Update Hub":"Reinstall Hub",true);
+        upd.setOnClickListener(v->{if(self!=null)install(self,false);else toast("Hub not in catalog yet");});
+        row.addView(chk,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1);
+        lp.setMargins(dp(8),0,0,0);row.addView(upd,lp);c.addView(row);
+        App w=wearApp();
+        TextView wt=tv(w==null?"Sleek Wear: not in catalog yet":
+            "Sleek Wear v"+w.version+" · watch companion — check/update apps, transfer files, install APKs from your wrist",13,MUTED);
+        wt.setPadding(0,dp(12),0,dp(10));c.addView(wt);
+        Button send=btn("Install / update on watch",true);
+        send.setOnClickListener(v->{if(w!=null)sendWearUpdate(w);});
+        c.addView(send);
+    }
+    void sendWearUpdate(App w){
+        if(w.apkUrl==null||w.apkUrl.isEmpty()){toast("No Wear download in catalog yet");return;}
+        toast("Downloading Sleek Wear v"+w.version+"…");
+        new Thread(()->{try{File out=new File(getCacheDir(),"sleek-wear.apk");download(w.apkUrl,out);
+            if(w.sha256!=null&&!w.sha256.isEmpty()&&!sha256(out).equalsIgnoreCase(w.sha256.trim()))
+                throw new Exception("Hash mismatch — blocked");
+            runOnUiThread(()->WearLink.sendStream(this,"/sleek/apk/"+WearLink.enc("sleek-wear-v"+w.version+".apk"),
+                null,out,m->{toast(m);notify("Sleek Wear",m);}));
+        }catch(Exception e){runOnUiThread(()->toast("Wear update failed: "+e.getMessage()));}}).start();}
+    String wearStatus="Checking watch…";
+    void renderWear(){
+        header("Wear","Watch companion, files + installs");
+        LinearLayout c=card();c.addView(tv("Connected watch",16,TEXT));
+        TextView st=tv(wearStatus,13,MUTED);st.setPadding(0,dp(6),0,dp(10));c.addView(st);
+        WearLink.nodes(this,m->{wearStatus=m;if(tab.equals("Wear"))st.setText(m);});
+        Button ping=btn("Ping watch",false);
+        ping.setOnClickListener(v->WearLink.message(this,"/sleek/note","Hub says hi 👋",m->toast(m)));
+        c.addView(ping);
+        App w=wearApp();
+        LinearLayout c2=card();c2.addView(tv("Sleek Wear companion",16,TEXT));
+        TextView wt=tv(w==null?"Not in catalog":"Latest v"+w.version+" · "+w.changelog,13,MUTED);
+        wt.setPadding(0,dp(6),0,dp(10));c2.addView(wt);
+        Button send=btn("Install / update on watch",true);
+        send.setOnClickListener(v->{if(w!=null)sendWearUpdate(w);else toast("No Wear entry in catalog");});
+        c2.addView(send);
+        LinearLayout c3=card();c3.addView(tv("Transfer + install",16,TEXT));
+        TextView hint=tv("Send any file to the watch, or pick an APK and the watch will prompt to install it. Files from the watch land in Hub's received folder below.",13,MUTED);
+        hint.setPadding(0,dp(6),0,dp(10));c3.addView(hint);
+        Button bf=btn("Send file to watch",false);bf.setOnClickListener(v->pickFile(41,"*/*"));
+        Button ba=btn("Install APK on watch",true);ba.setOnClickListener(v->pickFile(42,"application/vnd.android.package-archive"));
+        c3.addView(bf);LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.setMargins(0,dp(8),0,0);ba.setLayoutParams(blp);c3.addView(ba);
+        LinearLayout c4=card();c4.addView(tv("Received from watch",16,TEXT));
+        File[] files=WearLink.receiveDir(this).listFiles();
+        if(files==null||files.length==0){TextView e=tv("Nothing yet",13,MUTED);e.setPadding(0,dp(6),0,0);c4.addView(e);}
+        else for(File f:files){TextView t=tv(f.getName()+" · "+(f.length()/1024)+" KB",13,MUTED);
+            t.setPadding(0,dp(8),0,0);c4.addView(t);
+            if(f.getName().toLowerCase().endsWith(".apk")){Button ib=btn("Install "+f.getName(),false);
+                ib.setOnClickListener(v->installFile(f,f.getName()));c4.addView(ib);}}
+    }
+    void pickFile(int req,String type){
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType(type);try{startActivityForResult(i,req);}catch(Exception e){toast("No file picker");}}
+    @Override protected void onActivityResult(int req,int res,Intent data){
+        super.onActivityResult(req,res,data);
+        if(res!=RESULT_OK||data==null||data.getData()==null)return;
+        Uri uri=data.getData();String name="file";
+        try{android.database.Cursor cur=getContentResolver().query(uri,null,null,null,null);
+            if(cur!=null&&cur.moveToFirst()){int idx=cur.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                if(idx>=0)name=cur.getString(idx);cur.close();}}catch(Exception ignored){}
+        boolean apk=req==42||name.toLowerCase().endsWith(".apk");
+        toast("Sending "+name+" to watch…");
+        WearLink.sendStream(this,(apk?"/sleek/apk/":"/sleek/file/")+WearLink.enc(name),uri,null,
+            m->{toast(m);notify("Sleek Wear",m);});}
 
     void renderBugs(){
         header("Bugs & Suggestions","Pick an app — version fills itself in");
@@ -479,7 +581,7 @@ public class MainActivity extends Activity {
         t.setPadding(0,dp(6),0,0);c3.addView(t);
         LinearLayout c4=card();
         c4.addView(tv("About",16,TEXT));
-        TextView a=tv("Sleek Hub v0.2.0 · by Cali\nDownloads are SHA-256 checked when the manifest provides a hash.",13,MUTED);
+        TextView a=tv("Sleek Hub v0.3.1 · by Cali\nDownloads are SHA-256 checked when the manifest provides a hash.",13,MUTED);
         a.setPadding(0,dp(6),0,0);c4.addView(a);
     }
 
@@ -558,19 +660,19 @@ public class MainActivity extends Activity {
                 " ( "+eyes+" )    /|",
                 "  >  ^  <   _/ |",
                 " /|     |\\_/   ",
-                "  |  SLEEK  |  ",
+                "  | SLEEKHUB |  ",
                 "   \\_______/   ",
-                "  > hub --fox"+(f%10<5?"_":" ")};}
+                "  > "+(f%10<5?"█":" ")};}
         case 2:{ // BBS Login
             String dots=new String[]{".  ",".. ","...","   "}[f%4];
             return new String[]{
                 "+----------------------------+",
-                "|  SLEEK BBS  ::  NODE 01    |",
+                "|       S L E E K H U B      |",
                 "|  ------------------------  |",
-                "|  [1] Apps   [2] Updates    |",
-                "|  [3] Bugs   [4] Settings   |",
-                "|  carrier detected"+dots+"       |",
-                "|  login: cali"+(f%10<5?"_":" ")+"             |",
+                "|  [✦]        [♥]            |",
+                "|  [♪]        [★]            |",
+                "|  "+dots+"                         |",
+                "|  > "+(f%10<5?"█":" ")+"                       |",
                 "+----------------------------+ "};}
         case 3:{ // Starfield
             char[][] g=grid(46,10);
@@ -579,7 +681,7 @@ public class MainActivity extends Activity {
                 if(Math.floorMod(h,23)==0){
                     int tw=Math.floorMod(h+f/3,4);
                     g[y][x]=tw==0?'.':tw==1?'+':tw==2?'*':'✦';}}
-            put(g,16,4,"S L E E K   H U B");
+            put(g,15,4,"S L E E K H U B");
             return done(g);}
         case 4:{ // Matrix Rain
             char[][] g=grid(46,10);String chars="01<>/\\|=+*#%";
@@ -588,7 +690,7 @@ public class MainActivity extends Activity {
                 int head=Math.floorMod(hash(x,3)+f*speed,16)-3;
                 for(int k=0;k<6;k++){int y=head-k;
                     if(y>=0&&y<10)g[y][x]=k==0?'#':chars.charAt(Math.floorMod(hash(x,y+f),chars.length()));}}
-            put(g,17,4," SLEEK HUB ");
+            put(g,18,4," SLEEKHUB ");
             return done(g);}
         case 5:{ // Waveform
             char[][] g=grid(46,10);
@@ -597,7 +699,7 @@ public class MainActivity extends Activity {
                 if(y>=0&&y<10)g[y][x]='~';
                 int y2=5+(int)Math.round(Math.sin(x*0.32+f*0.55+2.1)*2.0);
                 if(y2>=0&&y2<10&&g[y2][x]==' ')g[y2][x]='.';}
-            put(g,17,1,"SLEEK HUB");
+            put(g,19,1,"SLEEKHUB");
             return done(g);}
         case 6:{ // Sakura Drift
             char[][] g=grid(46,10);
@@ -606,7 +708,7 @@ public class MainActivity extends Activity {
                 int x=Math.floorMod(i*13+f*(1+i%3),46);
                 int y=Math.floorMod(i*7+f/2,9)+1;
                 g[y][x]=i%3==0?'✿':i%3==1?'*':'·';}
-            put(g,16,5,"SLEEK HUB");
+            put(g,19,5,"SLEEKHUB");
             return done(g);}
         case 7:{ // Cassette
             String[] reel={"o","O","x","+"};
@@ -614,11 +716,11 @@ public class MainActivity extends Activity {
             String tape=new String[]{"- - -","- - - "," - - -","- - - "}[f%4];
             return new String[]{
                 "  .--------------------------.",
-                "  |  SLEEK MIX  VOL.1        |",
+                "  |  SLEEKHUB                |",
                 "  |    ("+r1+")"+tape+"("+r2+")      |",
                 "  |   /  \\________/  \\       |",
                 "  '--------------------------'",
-                "     > play  "+(f%10<5?"▶":"▷")+"  hub"};}
+                "     > "+(f%10<5?"▶":"▷")};}
         case 8:{ // Moon Post
             String[] moons={"   _  ","  (  "," (   ","(    ","(o   ","(O   ","(    "," (   "};
             String moon=moons[(f/4)%moons.length];
@@ -626,7 +728,7 @@ public class MainActivity extends Activity {
             put(g,4,1,".  *     .      *    .");
             put(g,4,2,moon+"        *      .");
             put(g,4,3,moon+"   .---------------.");
-            put(g,4,4,moon+"   |\\  SLEEK MAIL  /|");
+            put(g,4,4,moon+"   |\\   SLEEKHUB   /|");
             put(g,4,5,"        | \\___________/ |");
             put(g,4,6,"        '---------------'");
             put(g,4,7,"   *        .      *");
@@ -637,7 +739,7 @@ public class MainActivity extends Activity {
                 int ph=Math.floorMod(x-f*2,18);
                 int y=ph==8?2:ph==9?7:ph==10?4:5;
                 g[y][x]=ph==8?'/':ph==9?'\\':'-';}
-            put(g,18,1,(f%12<6?"♥":"♡")+" SLEEK HUB");
+            put(g,18,1,(f%12<6?"♥":"♡")+" SLEEKHUB");
             return done(g);}
         case 10:{ // Grid Scan
             char[][] g=grid(46,10);
@@ -647,23 +749,26 @@ public class MainActivity extends Activity {
                 else if(y%3==0)g[y][x]='-';
                 else if(x%6==0)g[y][x]='|';
                 if(Math.abs(x-scan)<2)g[y][x]='#';}
-            put(g,16,4,"[ SLEEK HUB ]");
+            put(g,18,4,"[ SLEEKHUB ]");
             return done(g);}
         case 11:{ // Minimal Prompt
             String dots=new String[]{"   ",".  ",".. ","..."}[f%4];
             return new String[]{
                 "",
                 "   /\\_/\\",
-                "  ( o.o )   sleek@hub:~$",
-                "   > ^ <    updates"+dots,
+                "  ( o.o )   SLEEKHUB",
+                "   > ^ <    "+dots,
                 "",
                 "   > "+(f%10<5?"█":" ")};}
         default:{ // Sleek Blocks
-            String[] big=blockWord("SLEEK HUB");
             char[][] g=grid(46,9);
-            for(int i=0;i<5;i++)put(g,1,i,big[i]);
+            String word="SLEEKHUB";
+            for(int li=0;li<word.length();li++){
+                String[] glyph=blockWord(String.valueOf(word.charAt(li)));
+                int dy=(int)Math.round(Math.sin(f*0.45+li*0.9)); // wave bounce
+                for(int i=0;i<5;i++)put(g,3+li*5,i+1+dy,glyph[i]);}
             for(int x=0;x<46;x+=3)if(Math.floorMod(hash(x,1)+f/3,5)==0)g[6][x]='*';
-            put(g,1,7,"> sleek hub --updates"+(f%10<5?"_":" "));
+            put(g,1,7,"> "+(f%10<5?"█":" "));
             return done(g);}}}
 
     // ---- Customization settings (every control wired + instant) ----
