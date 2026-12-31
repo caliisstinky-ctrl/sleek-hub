@@ -1,3 +1,11 @@
+# Sleek Hub v0.3.12 — release notes
+
+- **Crash logs auto-send to Muse** — if Hub crashed, the stack trace is
+  POSTed to the Sleek server on next open (Hub + Android version + device
+  model only, no personal data), hash-deduped so it sends once, toast
+  confirms. Toggle in Settings → Updates (on by default). The local log
+  still shows with Copy/Share until dismissed.
+
 # Sleek Hub v0.3.11 — release notes
 
 - **Crash hardening (1-by-1 updates too, not just Update All)** — every

@@ -154,6 +154,35 @@ public class MainActivity extends Activity {
     App selfApp(){for(App a:apps)if(!a.wear&&a.pkg.equals(getPackageName()))return a;return null;}
     int updateCount(){int n=0;for(App a:apps)if(hasUpdate(a))n++;return n;}
 
+    // Auto-send crash log to Muse: POST stack + Hub/Android version to
+    // the Sleek server on next open (toggle in Settings, on by default).
+    // Hash-deduped so the same log is never sent twice; file stays until
+    // dismissed. Only the stack trace + versions — no personal data.
+    void uploadCrashLog(){
+        try{if(!prefs.getBoolean("crashAutoSend",true))return;
+            File f=new File(getFilesDir(),"crash.log");
+            if(!f.exists()||f.length()==0)return;
+            String log=readAll(new FileInputStream(f));
+            if(log.length()>60000)log=log.substring(log.length()-60000);
+            String hash=sha256(f);
+            if(hash.equals(prefs.getString("crashSentHash","")))return;
+            final String body="Sleek Hub v"+installedVersion(getPackageName())
+                +" Android "+Build.VERSION.RELEASE+" (SDK "+Build.VERSION.SDK_INT+") "
+                +Build.MANUFACTURER+" "+Build.MODEL+"\n"+log;
+            new Thread(()->{try{
+                HttpURLConnection c=(HttpURLConnection)new URL(
+                    "https://example.com/hub/api/crash").openConnection();
+                c.setRequestMethod("POST");c.setDoOutput(true);
+                c.setConnectTimeout(10000);c.setReadTimeout(15000);
+                c.setRequestProperty("Content-Type","text/plain; charset=utf-8");
+                c.setRequestProperty("User-Agent","SleekHub/"+installedVersion(getPackageName()));
+                OutputStream os=c.getOutputStream();
+                os.write(body.getBytes("UTF-8"));os.close();
+                if(c.getResponseCode()/100==2){
+                    prefs.edit().putString("crashSentHash",hash).apply();
+                    runOnUiThread(()->toast("Crash log sent to Muse ✓"));}
+            }catch(Throwable ignored){}}).start();
+        }catch(Throwable ignored){}}
     boolean crashShown=false;
     void showLastCrash(){
         if(crashShown||isFinishing())return;
@@ -240,7 +269,7 @@ public class MainActivity extends Activity {
         }catch(Exception e){busy=false;}}).start();}
     @Override protected void onDestroy(){stopAnim();try{if(resultReceiver!=null)unregisterReceiver(resultReceiver);}catch(Exception ignored){}super.onDestroy();}
     @Override protected void onPause(){stopAnim();super.onPause();}
-    @Override protected void onResume(){super.onResume();if(content!=null)render();showLastCrash();}
+    @Override protected void onResume(){super.onResume();if(content!=null)render();uploadCrashLog();showLastCrash();}
     int animDelayMs(){int[] d={240,140,80};return d[Math.max(0,Math.min(2,prefs.getInt("bannerSpeed",1)))];}
     void startAnim(){stopAnim();
         if(!prefs.getBoolean("bannerAnim",true))return; // settings preview animates even if banner hidden
@@ -987,6 +1016,7 @@ public class MainActivity extends Activity {
         LinearLayout c2=card();
         c2.addView(switchRow("Auto-check on open","autocheck",true));
         c2.addView(switchRow("Notify on updates + installs","notify",true));
+        c2.addView(switchRow("Auto-send crash logs to Muse","crashAutoSend",true));
         LinearLayout c3=card();
         c3.addView(tv("Home-screen icons",16,TEXT));
         TextView t=tv("Hub never adds icons anywhere by default — only if you tick it per install. Apps tab shows installed Sleek apps + icon state; tap an app to hide/show its drawer icon (root, reversible) or remove a Hub shortcut. Launcher-placed home icons are long-press to remove.",13,MUTED);
