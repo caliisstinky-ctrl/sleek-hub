@@ -1,18 +1,25 @@
-# Sleek Hub v0.1.1
+# Sleek Hub v0.2.0
 
 One hub for every Sleek app: install, update (one by one or all), open, uninstall,
 version detection, and a Bugs & Suggestions tab. Clean dark-glass Sleek theme,
 Poppins Regular, floating dock (Home / Apps / Bugs / Settings), bottom-sheet app detail.
+
+## Customization (v0.2.0)
+
+Settings → Appearance: 11 preset themes, Monet wallpaper colors (theme or
+fade, detected hex shown), 8 color fades with gradient previews, card
+corners/style, compact layout. Settings → Animated ASCII banner: 12
+Omarchy-style terminal-art presets (Sleek Blocks, Terminal Fox, BBS Login,
+Starfield, Matrix Rain, Waveform, Sakura Drift, Cassette, Moon Post,
+Heartbeat, Grid Scan, Minimal Prompt) colored by theme/fade/Monet, with
+show/animate/every-tab toggles and size + speed controls. Everything applies
+instantly and is kept on upgrade. Full notes in `RELEASE_NOTES.md`.
 
 **Icons:** Hub never adds home-screen/launcher icons by default. The only way is
 ticking "Add icon to home screen after install" on an app's install sheet —
 per app, per install.
 
 ## Updating
-
-Settings toggle: **Auto** (Hub checks, downloads and starts installing updates;
-Android may still ask you to confirm each install) or **Manual** (Hub checks
-and tells you; nothing downloads until you tap Update).
 
 Hub reads a JSON manifest catalog. Bundled catalog ships in `assets/catalog.json`;
 set your own manifest URL in Settings and Hub fetches + caches it, compares

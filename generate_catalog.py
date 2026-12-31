@@ -14,6 +14,7 @@ META = {
  "com.sleekimages.app": ("Sleek Images", "Invite-only image host companion"),
  "com.sleekhub.app": ("Sleek Hub", "Install + update all Sleek apps"),
 }
+CHANGELOG = {'com.sleekmail.app': 'v0.5.15: permission trim, allowBackup off, adaptive/themed icon fix', 'com.sleekkeyboard.app': 'v0.18.8: Monet + default theme fix, long-word autocorrect, clean toolbar, simpler settings, lag pass, icon fix', 'com.sleekinstallerreborn.app': 'v3.5.5: queue auto-remove fix, centered install popup, ROM-zip update, permission hardening, icon fix', 'com.sleekmagisk.app': 'v0.5.3: SleekGisk rename, Magisk migration handoff, fade/Monet/themes/banners, icon fix', 'com.sleeklauncher.minimal': 'v7.3.2: adaptive/themed icon fix', 'com.sleekimages.app': 'v0.1.3: allowBackup off, adaptive/themed icon fix', 'com.sleekhub.app': 'v0.2.0: customization — 11 themes, 8 color fades, Monet wallpaper colors, 12 Omarchy-style animated ASCII banner presets, banner size/speed, card corners/style, compact layout; all settings wired + instant'}
 apps = []
 for path in sys.argv[1:]:
     out = subprocess.check_output([AAPT2, "dump", "badging", path], text=True)
@@ -23,7 +24,7 @@ for path in sys.argv[1:]:
     data = open(path, "rb").read()
     fn = os.path.basename(path)
     apps.append({"name": name, "pkg": pkg, "version": ver, "code": code, "desc": desc,
-                 "changelog": "", "apkUrl": f"{BASE}/apks/{fn}",
+                 "changelog": CHANGELOG.get(pkg, ""), "apkUrl": f"{BASE}/apks/{fn}",
                  "sha256": hashlib.sha256(data).hexdigest(),
                  "size": f"{len(data)/1024:.0f} KB"})
 order = list(META)

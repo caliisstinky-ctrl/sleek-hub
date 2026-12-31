@@ -6,7 +6,7 @@
    "version": "0.5.15",
    "code": 515,
    "desc": "Clean Gmail-style mail, Bad Apple ASCII banners",
-   "changelog": "",
+   "changelog": "v0.5.15: permission trim, allowBackup off, adaptive/themed icon fix",
    "apkUrl": "https://example.com/hub/apks/sleek-mail-v0.5.15.apk",
    "sha256": "8bc54f1b07177ce6972e36eef82160544453c8ed808e351939c5d47c5b8291f4",
    "size": "325 KB"
@@ -17,7 +17,7 @@
    "version": "0.18.8",
    "code": 34,
    "desc": "Gboard-clean keyboard, Sleek violet",
-   "changelog": "",
+   "changelog": "v0.18.8: Monet + default theme fix, long-word autocorrect, clean toolbar, simpler settings, lag pass, icon fix",
    "apkUrl": "https://example.com/hub/apks/sleekboard-v0.18.8.apk",
    "sha256": "dd5bdd15a79b93a292bfa4192b6615e060113046ab671b283692ba998e7849c2",
    "size": "313 KB"
@@ -28,7 +28,7 @@
    "version": "3.5.5",
    "code": 355,
    "desc": "APK/split installer + ROM-zip updates",
-   "changelog": "",
+   "changelog": "v3.5.5: queue auto-remove fix, centered install popup, ROM-zip update, permission hardening, icon fix",
    "apkUrl": "https://example.com/hub/apks/sleek-installer-v3.5.5.apk",
    "sha256": "af16fb4d6309be6496e31131c5b950191f54603cfee082f5255c9c97bf45a3d3",
    "size": "213 KB"
@@ -39,7 +39,7 @@
    "version": "0.5.3",
    "code": 503,
    "desc": "Magisk companion + migration handoff",
-   "changelog": "",
+   "changelog": "v0.5.3: SleekGisk rename, Magisk migration handoff, fade/Monet/themes/banners, icon fix",
    "apkUrl": "https://example.com/hub/apks/sleekgisk-v0.5.3.apk",
    "sha256": "0d414a705a359abfd48d18963161f51cd16c8cfe108d04cdfc2de75a52cb47ac",
    "size": "121 KB"
@@ -50,7 +50,7 @@
    "version": "7.3.2",
    "code": 732,
    "desc": "Minimal launcher, A-Z grid",
-   "changelog": "",
+   "changelog": "v7.3.2: adaptive/themed icon fix",
    "apkUrl": "https://example.com/hub/apks/sleek-launcher-minimal-v7.3.2.apk",
    "sha256": "faf45031143d94e37ca1709739ee02480b52d2ff128caf478b75b5d5930d49f5",
    "size": "73 KB"
@@ -61,7 +61,7 @@
    "version": "0.1.3",
    "code": 103,
    "desc": "Invite-only image host companion",
-   "changelog": "",
+   "changelog": "v0.1.3: allowBackup off, adaptive/themed icon fix",
    "apkUrl": "https://example.com/hub/apks/sleek-images-v0.1.3.apk",
    "sha256": "f4c36c7b5d40edfe5070d6cfda534061476cc8826e8c5e185becf4aeb7ce447d",
    "size": "17 KB"
@@ -69,11 +69,11 @@
   {
    "name": "Sleek Hub",
    "pkg": "com.sleekhub.app",
-   "version": "0.1.1",
-   "code": 101,
+   "version": "0.2.0",
+   "code": 200,
    "desc": "Install + update all Sleek apps",
-   "changelog": "Working updater, auto/manual mode",
-   "apkUrl": "https://example.com/hub/apks/sleek-hub-v0.1.1.apk",
+   "changelog": "v0.2.0: customization \u2014 11 themes, 8 color fades, Monet wallpaper colors, 12 Omarchy-style animated ASCII banner presets, banner size/speed, card corners/style, compact layout; all settings wired + instant",
+   "apkUrl": "https://example.com/hub/apks/sleek-hub-v0.2.0.apk",
    "sha256": "",
    "size": ""
   }

@@ -18,8 +18,73 @@ import java.security.MessageDigest;
 import java.util.*;
 
 public class MainActivity extends Activity {
-    static final int BG=0xFF000000, SURFACE=0xFF120A24, CARD1=0xFF1A0B26, CARD2=0xFF0D0618;
-    static final int PINK=0xFFFF6BCE, VIOLET=0xFFA86BFF, LAV=0xFFE8B7FF, TEXT=0xFFF5F0FF, MUTED=0xFFB8ADD1;
+    // Dynamic color engine: theme + fade + Monet feed every surface.
+    int BG=0xFF000000, SURFACE=0xFF120A24, CARD1=0xFF1A0B26, CARD2=0xFF0D0618;
+    int PINK=0xFFFF6BCE, VIOLET=0xFFA86BFF, LAV=0xFFE8B7FF, TEXT=0xFFF5F0FF, MUTED=0xFFB8ADD1;
+    int[] monetCols=null; int monetPrimary=0;
+    FrameLayout rootView; ScrollView scrollView; BannerView bannerView;
+    Handler animHandler=new Handler(Looper.getMainLooper()); int animFrame=0; boolean animRunning=false;
+    // name, bg, card, accent, accent2, muted (same family as SleekGisk)
+    static final String[][] THEMES={
+        {"Sleek","#000000","#120A24","#FF6BCE","#A86BFF","#E8B7FF"},
+        {"Phantom Violet","#000000","#120A24","#8B5CF6","#EC4899","#B8A8D8"},
+        {"Cyber Mask","#000000","#08131A","#22D3EE","#EC407A","#A8C8D8"},
+        {"Mono AMOLED","#000000","#0A0A0A","#F5F0FF","#9E9E9E","#B8B8B8"},
+        {"Monet","#000000","#101016","#A78BFA","#F0ABFC","#C4B5FD"},
+        {"Ultraviolet","#050208","#1A1033","#A78BFA","#6D28D9","#C4B5FD"},
+        {"Ember","#0D0508","#241016","#FF7043","#EC407A","#D8A8B8"},
+        {"Sakura Night","#0A0510","#1E0F24","#FF8FAB","#B388FF","#E8C8D8"},
+        {"Aurora","#020A0A","#0A1F1E","#34D399","#22D3EE","#A8D8CC"},
+        {"Glacier","#020810","#0A1826","#7DD3FC","#818CF8","#A8BCD8"},
+        {"Nebula","#05030F","#150E2E","#818CF8","#E879F9","#B8B8E8"}};
+    static final int MONET_THEME=4;
+    static final String[] FADES={"Theme","Sleek","Phantom","Sunset","Ocean","Aurora","Mono","Monet"};
+    static final String[] BANNERS={"Sleek Blocks","Terminal Fox","BBS Login","Starfield","Matrix Rain",
+        "Waveform","Sakura Drift","Cassette","Moon Post","Heartbeat","Grid Scan","Minimal Prompt"};
+    static int blend(int a,int b,float t){t=Math.max(0,Math.min(1,t));
+        int r=Math.round(((a>>16)&255)*(1-t)+((b>>16)&255)*t),
+            g=Math.round(((a>>8)&255)*(1-t)+((b>>8)&255)*t),
+            bl=Math.round((a&255)*(1-t)+(b&255)*t);
+        return 0xFF000000|(r<<16)|(g<<8)|bl;}
+    static int alpha(int c,int a){return (a<<24)|(c&0xFFFFFF);}
+    static int[] fadeSet(int mode,int acc,int acc2,int[] monet){
+        switch(mode){
+            case 1:return new int[]{0xFFFF6BCE,0xFFA86BFF,0xFFE8B7FF};
+            case 2:return new int[]{0xFF8B5CF6,0xFFEC4899,0xFF312E81};
+            case 3:return new int[]{0xFFFFC107,0xFFFF7043,0xFFEC407A};
+            case 4:return new int[]{0xFF22D3EE,0xFF3B82F6,0xFF8B5CF6};
+            case 5:return new int[]{0xFF34D399,0xFF22D3EE,0xFFA78BFA};
+            case 6:return new int[]{0xFFF5F0FF,0xFF9E9E9E,0xFF3A3A3A};
+            case 7:return monet!=null&&monet.length>=2?monet:new int[]{acc,acc2,blend(acc,acc2,0.5f)};
+            default:return new int[]{acc,acc2,blend(acc,0xFFFFFFFF,0.35f)};}}
+    int fadeMode(){return Math.max(0,Math.min(FADES.length-1,prefs.getInt("fade",0)));}
+    int[] activeFade(){return fadeSet(fadeMode(),PINK,VIOLET,monetCols);}
+    int[] loadMonet(){ // wallpaper colors first, system dynamic fallback
+        try{WallpaperManager wm=(WallpaperManager)getSystemService(WALLPAPER_SERVICE);
+            WallpaperColors wc=wm==null?null:wm.getWallpaperColors(WallpaperManager.FLAG_SYSTEM);
+            if(wc!=null){int pr=wc.getPrimaryColor().toArgb();monetPrimary=pr;
+                int sec=wc.getSecondaryColor()!=null?wc.getSecondaryColor().toArgb():blend(pr,0xFFFFFFFF,0.35f);
+                int ter=wc.getTertiaryColor()!=null?wc.getTertiaryColor().toArgb():blend(pr,0xFF000000,0.25f);
+                return new int[]{blend(pr,0xFFFFFFFF,0.25f),blend(sec,0xFFFFFFFF,0.2f),blend(ter,0xFFFFFFFF,0.3f)};}
+        }catch(Exception ignored){}
+        if(Build.VERSION.SDK_INT>=31){try{int a=getColor(android.R.color.system_accent1_200),
+            b=getColor(android.R.color.system_accent2_200),c=getColor(android.R.color.system_accent3_200);
+            monetPrimary=a;return new int[]{a,b,c};}catch(Exception ignored){}}
+        return null;}
+    void applyTheme(){
+        int i=Math.max(0,Math.min(THEMES.length-1,prefs.getInt("theme",0)));
+        BG=Color.parseColor(THEMES[i][1]);SURFACE=Color.parseColor(THEMES[i][2]);
+        PINK=Color.parseColor(THEMES[i][3]);VIOLET=Color.parseColor(THEMES[i][4]);
+        LAV=Color.parseColor(THEMES[i][5]);MUTED=blend(LAV,0xFFB8ADD1,0.35f);
+        CARD1=blend(SURFACE,0xFFFFFFFF,0.05f);CARD2=blend(SURFACE,0xFF000000,0.35f);
+        monetCols=loadMonet();
+        if(i==MONET_THEME&&monetCols!=null){PINK=monetCols[0];VIOLET=monetCols[1];
+            BG=blend(0xFF000000,monetCols[0],0.07f);SURFACE=blend(0xFF0B0B12,monetCols[0],0.16f);
+            CARD1=blend(SURFACE,0xFFFFFFFF,0.05f);CARD2=blend(SURFACE,0xFF000000,0.35f);
+            LAV=blend(monetCols[2],0xFFFFFFFF,0.45f);MUTED=blend(LAV,0xFFB8ADD1,0.35f);}
+        if(rootView!=null)rootView.setBackgroundColor(BG);}
+    int cornerDp(){int[] c={8,24,32};return c[Math.max(0,Math.min(2,prefs.getInt("corners",1)))];}
+    boolean compact(){return prefs.getBoolean("compact",false);}
     Typeface poppins;
     SharedPreferences prefs;
     List<App> apps=new ArrayList<>();
@@ -39,9 +104,15 @@ public class MainActivity extends Activity {
             apkUrl=o.optString("apkUrl");sha256=o.optString("sha256");size=o.optString("size");}}
 
     int dp(int v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
-    GradientDrawable cardBg(int r){GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{CARD1,CARD2});
-        g.setCornerRadius(dp(r));g.setStroke(1,0x33E8B7FF);return g;}
-    GradientDrawable gradBg(int r){GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{PINK,VIOLET});
+    GradientDrawable cardBg(int r){
+        int style=prefs==null?0:Math.max(0,Math.min(2,prefs.getInt("cardStyle",0)));
+        GradientDrawable g;
+        if(style==1){g=new GradientDrawable();g.setColor(CARD1);}                 // Flat
+        else if(style==2){g=new GradientDrawable();g.setColor(alpha(CARD2,0x66));} // Outline
+        else g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{CARD1,CARD2}); // Glass
+        g.setCornerRadius(dp(r));g.setStroke(style==2?dp(1):1,alpha(LAV,style==2?0x88:0x33));return g;}
+    GradientDrawable gradBg(int r){int[] f=activeFade();
+        GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{f[0],f[1]});
         g.setCornerRadius(dp(r));return g;}
     TextView tv(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);
         t.setTextColor(color);if(poppins!=null)t.setTypeface(poppins);return t;}
@@ -70,14 +141,15 @@ public class MainActivity extends Activity {
         try{poppins=Typeface.createFromAsset(getAssets(),"fonts/poppins_regular.ttf");}catch(Exception ignored){}
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},7);
+        applyTheme();
         loadCatalog();
-        FrameLayout root=new FrameLayout(this);root.setBackgroundColor(BG);
-        ScrollView sv=new ScrollView(this);sv.setFillViewport(true);
+        FrameLayout root=new FrameLayout(this);rootView=root;root.setBackgroundColor(BG);
+        ScrollView sv=new ScrollView(this);scrollView=sv;sv.setFillViewport(true);
         content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(20),dp(24),dp(20),dp(110));
         sv.addView(content);root.addView(sv);
         dock=new LinearLayout(this);dock.setOrientation(LinearLayout.HORIZONTAL);
-        dock.setBackground(cardBg(28));dock.setPadding(dp(6),dp(6),dp(6),dp(6));
+        dock.setBackground(cardBg(cornerDp()+4));dock.setPadding(dp(6),dp(6),dp(6),dp(6));
         FrameLayout.LayoutParams dlp=new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT,Gravity.BOTTOM);
         dlp.setMargins(dp(16),0,dp(16),dp(16));root.addView(dock,dlp);
         setContentView(root);
@@ -90,8 +162,20 @@ public class MainActivity extends Activity {
         render();
         if(prefs.getBoolean("autocheck",true))refresh(false);
     }
-    @Override protected void onDestroy(){try{if(resultReceiver!=null)unregisterReceiver(resultReceiver);}catch(Exception ignored){}super.onDestroy();}
+    @Override protected void onDestroy(){stopAnim();try{if(resultReceiver!=null)unregisterReceiver(resultReceiver);}catch(Exception ignored){}super.onDestroy();}
+    @Override protected void onPause(){stopAnim();super.onPause();}
     @Override protected void onResume(){super.onResume();if(content!=null)render();}
+    int animDelayMs(){int[] d={240,140,80};return d[Math.max(0,Math.min(2,prefs.getInt("bannerSpeed",1)))];}
+    void startAnim(){stopAnim();
+        if(!prefs.getBoolean("bannerAnim",true))return; // settings preview animates even if banner hidden
+        animRunning=true;
+        animHandler.postDelayed(new Runnable(){public void run(){
+            if(!animRunning)return;animFrame++;
+            if(bannerView!=null&&bannerView.isShown())bannerView.invalidate();
+            animHandler.postDelayed(this,animDelayMs());}},animDelayMs());}
+    void stopAnim(){animRunning=false;animHandler.removeCallbacksAndMessages(null);}
+    void renderKeepScroll(){final int y=scrollView==null?0:scrollView.getScrollY();render();
+        if(scrollView!=null)scrollView.post(()->scrollView.scrollTo(0,y));}
 
     void loadCatalog(){
         String json=null;
@@ -107,7 +191,10 @@ public class MainActivity extends Activity {
         byte[] buf=new byte[8192];int n;while((n=in.read(buf))>0)o.write(buf,0,n);in.close();return o.toString("UTF-8");}
 
     void render(){
-        content.removeAllViews();dock.removeAllViews();
+        if(rootView!=null)rootView.setBackgroundColor(BG);
+        content.setPadding(dp(compact()?14:20),dp(compact()?16:24),dp(compact()?14:20),dp(110));
+        dock.setBackground(cardBg(cornerDp()+4));
+        content.removeAllViews();dock.removeAllViews();bannerView=null;
         for(String t:new String[]{"Home","Apps","Bugs","Settings"}){
             Button b=btn(t,t.equals(tab));b.setTextSize(13);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1);
@@ -117,14 +204,21 @@ public class MainActivity extends Activity {
         else if(tab.equals("Apps"))renderApps();
         else if(tab.equals("Bugs"))renderBugs();
         else renderSettings();
+        startAnim();
     }
     void header(String title,String sub){
+        if(prefs.getBoolean("bannerOn",true)&&(tab.equals("Home")||prefs.getBoolean("bannerAll",false))){
+            bannerView=new BannerView(this);
+            LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+            blp.setMargins(0,0,0,dp(16));content.addView(bannerView,blp);}
         content.addView(tv(title,28,TEXT));
         TextView s=tv(sub,14,MUTED);s.setPadding(0,dp(2),0,dp(16));content.addView(s);}
     LinearLayout card(){LinearLayout c=new LinearLayout(this);c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(cardBg(24));c.setPadding(dp(18),dp(16),dp(18),dp(16));
+        c.setBackground(cardBg(cornerDp()));
+        c.setPadding(dp(compact()?14:18),dp(compact()?11:16),dp(compact()?14:18),dp(compact()?11:16));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(0,0,0,dp(12));c.setLayoutParams(lp);content.addView(c);return c;}
+        lp.setMargins(0,0,0,dp(compact()?8:12));c.setLayoutParams(lp);content.addView(c);return c;}
 
     void renderHome(){
         header("Sleek Hub","All your Sleek apps, one place");
@@ -166,7 +260,7 @@ public class MainActivity extends Activity {
     void showSheet(App a){
         Dialog d=new Dialog(this);d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout c=new LinearLayout(this);c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(cardBg(28));c.setPadding(dp(22),dp(20),dp(22),dp(20));
+        c.setBackground(cardBg(cornerDp()+4));c.setPadding(dp(22),dp(20),dp(22),dp(20));
         c.addView(tv(a.name,22,TEXT));
         long inst=installedCode(a.pkg);
         TextView meta=tv((inst<0?"Not installed":"Installed v"+installedVersion(a.pkg))+" · Latest v"+a.version
@@ -248,7 +342,7 @@ public class MainActivity extends Activity {
     void download(String url,File out)throws Exception{
         HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
         c.setConnectTimeout(15000);c.setReadTimeout(60000);
-        c.setRequestProperty("User-Agent","SleekHub/0.1.1");
+        c.setRequestProperty("User-Agent","SleekHub/0.2.0");
         if(c.getResponseCode()/100!=2)throw new Exception("HTTP "+c.getResponseCode());
         InputStream in=c.getInputStream();FileOutputStream fos=new FileOutputStream(out);
         byte[] buf=new byte[16384];int n;while((n=in.read(buf))>0)fos.write(buf,0,n);
@@ -348,7 +442,8 @@ public class MainActivity extends Activity {
     }
 
     void renderSettings(){
-        header("Settings","Manifest, checks, notifications");
+        header("Settings","Appearance, banner, manifest, checks");
+        renderAppearance();
         LinearLayout c=card();
         c.addView(tv("Update manifest URL",16,TEXT));
         TextView hint=tv("JSON catalog Hub checks for new versions + APK links. Empty = Sleek default catalog.",13,MUTED);
@@ -384,9 +479,293 @@ public class MainActivity extends Activity {
         t.setPadding(0,dp(6),0,0);c3.addView(t);
         LinearLayout c4=card();
         c4.addView(tv("About",16,TEXT));
-        TextView a=tv("Sleek Hub v0.1.1 · by Cali\nDownloads are SHA-256 checked when the manifest provides a hash.",13,MUTED);
+        TextView a=tv("Sleek Hub v0.2.0 · by Cali\nDownloads are SHA-256 checked when the manifest provides a hash.",13,MUTED);
         a.setPadding(0,dp(6),0,0);c4.addView(a);
     }
+
+    // ---- Omarchy-style animated ASCII banner (original art, monospace) ----
+    class BannerView extends View{
+        BannerView(Context c){super(c);}
+        protected void onMeasure(int w,int h){
+            int[] hs={92,128,164};
+            int desired=dp(hs[Math.max(0,Math.min(2,prefs.getInt("bannerSize",1)))]);
+            int width=MeasureSpec.getMode(w)==MeasureSpec.UNSPECIFIED?dp(360):MeasureSpec.getSize(w);
+            setMeasuredDimension(width,desired);}
+        protected void onDraw(Canvas cv){super.onDraw(cv);
+            int W=getWidth(),H=getHeight();if(W<=0||H<=0)return;
+            int[] fade=activeFade();
+            Paint bg=new Paint(Paint.ANTI_ALIAS_FLAG);
+            bg.setShader(new LinearGradient(0,0,W,H,new int[]{CARD1,CARD2},null,Shader.TileMode.CLAMP));
+            RectF rect=new RectF(1,1,W-1,H-1);float rad=dp(cornerDp());
+            cv.drawRoundRect(rect,rad,rad,bg);
+            Paint stroke=new Paint(Paint.ANTI_ALIAS_FLAG);stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeWidth(1);stroke.setColor(alpha(LAV,0x44));cv.drawRoundRect(rect,rad,rad,stroke);
+            // soft drifting glow behind the art
+            float gx=W*(0.5f+0.35f*(float)Math.sin(animFrame*0.11));
+            Paint glow=new Paint(Paint.ANTI_ALIAS_FLAG);
+            glow.setShader(new RadialGradient(gx,H*0.5f,W*0.55f,
+                new int[]{alpha(fade[0],0x2E),0x00000000},null,Shader.TileMode.CLAMP));
+            cv.save();Path clip=new Path();clip.addRoundRect(rect,rad,rad,Path.Direction.CW);
+            cv.clipPath(clip);cv.drawRect(0,0,W,H,glow);
+            String[] lines=asciiFrame(Math.max(0,Math.min(BANNERS.length-1,prefs.getInt("banner",0))),
+                prefs.getBoolean("bannerAnim",true)?animFrame:0);
+            int cols=1;for(String l:lines)cols=Math.max(cols,l.length());
+            float padX=dp(14),padY=dp(10);
+            float cellW=(W-2*padX)/cols,cellH=(H-2*padY)/lines.length;
+            Paint pt=new Paint(Paint.ANTI_ALIAS_FLAG);
+            pt.setTypeface(Typeface.MONOSPACE);
+            pt.setTextSize(Math.min(cellH*0.94f,cellW*1.62f));
+            float shineX=((animFrame*1.7f)%(cols+16))-8;
+            for(int y=0;y<lines.length;y++){
+                String line=lines[y];
+                for(int x=0;x<line.length();x++){
+                    char ch=line.charAt(x);if(ch==' ')continue;
+                    float t=cols<=1?0:(float)x/(cols-1);
+                    int col=t<0.5f?blend(fade[0],fade[1],t*2):blend(fade[1],fade[2],(t-0.5f)*2);
+                    float d=Math.abs(x-shineX);
+                    if(d<3)col=blend(col,0xFFFFFFFF,(3-d)/3*0.55f);
+                    pt.setColor(col);
+                    cv.drawText(String.valueOf(ch),padX+x*cellW,padY+(y+0.82f)*cellH,pt);}}
+            cv.restore();}}
+    static char[][] grid(int cols,int rows){char[][] g=new char[rows][cols];
+        for(char[] r:g)Arrays.fill(r,' ');return g;}
+    static void put(char[][] g,int x,int y,String s){if(y<0||y>=g.length)return;
+        for(int i=0;i<s.length();i++){int xx=x+i;if(xx>=0&&xx<g[y].length)g[y][xx]=s.charAt(i);}}
+    static String[] done(char[][] g){String[] out=new String[g.length];
+        for(int i=0;i<g.length;i++)out[i]=new String(g[i]);return out;}
+    static int hash(int x,int y){int h=x*374761393+y*668265263;h=(h^(h>>13))*1274126177;return h^(h>>16);}
+    static String[] blockWord(String word){
+        Map<Character,String[]> m=new HashMap<>();
+        m.put('S',new String[]{" ███","█   "," ██ ","   █","███ "});
+        m.put('L',new String[]{"█   ","█   ","█   ","█   ","████"});
+        m.put('E',new String[]{"████","█   ","███ ","█   ","████"});
+        m.put('K',new String[]{"█  █","█ █ ","██  ","█ █ ","█  █"});
+        m.put('H',new String[]{"█  █","█  █","████","█  █","█  █"});
+        m.put('U',new String[]{"█  █","█  █","█  █","█  █"," ███"});
+        m.put('B',new String[]{"███ ","█  █","███ ","█  █","███ "});
+        m.put(' ',new String[]{"    ","    ","    ","    ","    "});
+        String[] rows={"","","","",""};
+        for(char c:word.toCharArray()){String[] g=m.getOrDefault(c,m.get(' '));
+            for(int i=0;i<5;i++)rows[i]+=g[i]+" ";}
+        return rows;}
+    String[] asciiFrame(int preset,int f){
+        switch(preset){
+        case 1:{ // Terminal Fox (blink + tail wag)
+            String eyes=(f%28<2)?"-   -":"o   o";
+            String tail=new String[]{"~~","~ ~"," ~~","~  "}[(f/2)%4];
+            return new String[]{
+                "  /\\_/\\        "+tail,
+                " ( "+eyes+" )    /|",
+                "  >  ^  <   _/ |",
+                " /|     |\\_/   ",
+                "  |  SLEEK  |  ",
+                "   \\_______/   ",
+                "  > hub --fox"+(f%10<5?"_":" ")};}
+        case 2:{ // BBS Login
+            String dots=new String[]{".  ",".. ","...","   "}[f%4];
+            return new String[]{
+                "+----------------------------+",
+                "|  SLEEK BBS  ::  NODE 01    |",
+                "|  ------------------------  |",
+                "|  [1] Apps   [2] Updates    |",
+                "|  [3] Bugs   [4] Settings   |",
+                "|  carrier detected"+dots+"       |",
+                "|  login: cali"+(f%10<5?"_":" ")+"             |",
+                "+----------------------------+ "};}
+        case 3:{ // Starfield
+            char[][] g=grid(46,10);
+            for(int y=0;y<10;y++)for(int x=0;x<46;x++){
+                int h=hash(x,y);
+                if(Math.floorMod(h,23)==0){
+                    int tw=Math.floorMod(h+f/3,4);
+                    g[y][x]=tw==0?'.':tw==1?'+':tw==2?'*':'✦';}}
+            put(g,16,4,"S L E E K   H U B");
+            return done(g);}
+        case 4:{ // Matrix Rain
+            char[][] g=grid(46,10);String chars="01<>/\\|=+*#%";
+            for(int x=0;x<46;x+=2){
+                int speed=1+Math.floorMod(hash(x,7),3);
+                int head=Math.floorMod(hash(x,3)+f*speed,16)-3;
+                for(int k=0;k<6;k++){int y=head-k;
+                    if(y>=0&&y<10)g[y][x]=k==0?'#':chars.charAt(Math.floorMod(hash(x,y+f),chars.length()));}}
+            put(g,17,4," SLEEK HUB ");
+            return done(g);}
+        case 5:{ // Waveform
+            char[][] g=grid(46,10);
+            for(int x=0;x<46;x++){
+                int y=5+(int)Math.round(Math.sin(x*0.32+f*0.55)*3.2);
+                if(y>=0&&y<10)g[y][x]='~';
+                int y2=5+(int)Math.round(Math.sin(x*0.32+f*0.55+2.1)*2.0);
+                if(y2>=0&&y2<10&&g[y2][x]==' ')g[y2][x]='.';}
+            put(g,17,1,"SLEEK HUB");
+            return done(g);}
+        case 6:{ // Sakura Drift
+            char[][] g=grid(46,10);
+            put(g,0,1,"--.__.--.__.--.__.--.__.--.__.--.");
+            for(int i=0;i<18;i++){
+                int x=Math.floorMod(i*13+f*(1+i%3),46);
+                int y=Math.floorMod(i*7+f/2,9)+1;
+                g[y][x]=i%3==0?'✿':i%3==1?'*':'·';}
+            put(g,16,5,"SLEEK HUB");
+            return done(g);}
+        case 7:{ // Cassette
+            String[] reel={"o","O","x","+"};
+            String r1=reel[f%4],r2=reel[(f+2)%4];
+            String tape=new String[]{"- - -","- - - "," - - -","- - - "}[f%4];
+            return new String[]{
+                "  .--------------------------.",
+                "  |  SLEEK MIX  VOL.1        |",
+                "  |    ("+r1+")"+tape+"("+r2+")      |",
+                "  |   /  \\________/  \\       |",
+                "  '--------------------------'",
+                "     > play  "+(f%10<5?"▶":"▷")+"  hub"};}
+        case 8:{ // Moon Post
+            String[] moons={"   _  ","  (  "," (   ","(    ","(o   ","(O   ","(    "," (   "};
+            String moon=moons[(f/4)%moons.length];
+            char[][] g=grid(44,9);
+            put(g,4,1,".  *     .      *    .");
+            put(g,4,2,moon+"        *      .");
+            put(g,4,3,moon+"   .---------------.");
+            put(g,4,4,moon+"   |\\  SLEEK MAIL  /|");
+            put(g,4,5,"        | \\___________/ |");
+            put(g,4,6,"        '---------------'");
+            put(g,4,7,"   *        .      *");
+            return done(g);}
+        case 9:{ // Heartbeat
+            char[][] g=grid(46,9);
+            for(int x=0;x<46;x++){
+                int ph=Math.floorMod(x-f*2,18);
+                int y=ph==8?2:ph==9?7:ph==10?4:5;
+                g[y][x]=ph==8?'/':ph==9?'\\':'-';}
+            put(g,18,1,(f%12<6?"♥":"♡")+" SLEEK HUB");
+            return done(g);}
+        case 10:{ // Grid Scan
+            char[][] g=grid(46,10);
+            int scan=Math.floorMod(f*2,52)-3;
+            for(int y=0;y<10;y++)for(int x=0;x<46;x++){
+                if(x%6==0&&y%3==0)g[y][x]='+';
+                else if(y%3==0)g[y][x]='-';
+                else if(x%6==0)g[y][x]='|';
+                if(Math.abs(x-scan)<2)g[y][x]='#';}
+            put(g,16,4,"[ SLEEK HUB ]");
+            return done(g);}
+        case 11:{ // Minimal Prompt
+            String dots=new String[]{"   ",".  ",".. ","..."}[f%4];
+            return new String[]{
+                "",
+                "   /\\_/\\",
+                "  ( o.o )   sleek@hub:~$",
+                "   > ^ <    updates"+dots,
+                "",
+                "   > "+(f%10<5?"█":" ")};}
+        default:{ // Sleek Blocks
+            String[] big=blockWord("SLEEK HUB");
+            char[][] g=grid(46,9);
+            for(int i=0;i<5;i++)put(g,1,i,big[i]);
+            for(int x=0;x<46;x+=3)if(Math.floorMod(hash(x,1)+f/3,5)==0)g[6][x]='*';
+            put(g,1,7,"> sleek hub --updates"+(f%10<5?"_":" "));
+            return done(g);}}}
+
+    // ---- Customization settings (every control wired + instant) ----
+    LinearLayout chipGrid(String[] labels,int selected,java.util.function.IntConsumer onPick){
+        LinearLayout grid=new LinearLayout(this);grid.setOrientation(LinearLayout.VERTICAL);
+        for(int i=0;i<labels.length;i+=2){
+            LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+            for(int j=i;j<Math.min(i+2,labels.length);j++){
+                final int idx=j;
+                Button b=btn(labels[j],idx==selected);b.setTextSize(13);
+                b.setOnClickListener(v->onPick.accept(idx));
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1);
+                lp.setMargins(j==i?0:dp(8),dp(4),0,dp(4));row.addView(b,lp);}
+            grid.addView(row);}
+        return grid;}
+    LinearLayout segmented(String label,String[] opts,int selected,java.util.function.IntConsumer onPick){
+        LinearLayout wrap=new LinearLayout(this);wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(0,dp(8),0,dp(4));
+        wrap.addView(tv(label,15,TEXT));
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0,dp(6),0,0);
+        for(int i=0;i<opts.length;i++){final int idx=i;
+            Button b=btn(opts[i],idx==selected);b.setTextSize(13);
+            b.setOnClickListener(v->onPick.accept(idx));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1);
+            lp.setMargins(i==0?0:dp(8),0,0,0);row.addView(b,lp);}
+        wrap.addView(row);return wrap;}
+    LinearLayout switchRowCb(String label,String key,boolean def,Runnable after){
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,dp(6),0,dp(6));
+        row.addView(tv(label,15,TEXT),new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
+        Switch sw=new Switch(this);sw.setChecked(prefs.getBoolean(key,def));
+        sw.setOnCheckedChangeListener((v,checked)->{prefs.edit().putBoolean(key,checked).apply();
+            if(after!=null)after.run();});
+        row.addView(sw);return row;}
+    void renderAppearance(){
+        LinearLayout c=card();
+        c.addView(tv("Appearance",16,TEXT));
+        TextView th=tv("Theme — Monet follows your wallpaper",13,MUTED);
+        th.setPadding(0,dp(4),0,dp(6));c.addView(th);
+        String[] themeNames=new String[THEMES.length];
+        for(int i=0;i<THEMES.length;i++)themeNames[i]=THEMES[i][0];
+        c.addView(chipGrid(themeNames,Math.max(0,Math.min(THEMES.length-1,prefs.getInt("theme",0))),
+            idx->{prefs.edit().putInt("theme",idx).apply();applyTheme();renderKeepScroll();}));
+        TextView fh=tv("Color fade — buttons, dock + banner",13,MUTED);
+        fh.setPadding(0,dp(10),0,dp(6));c.addView(fh);
+        // fade chips preview their own gradient
+        LinearLayout fgrid=new LinearLayout(this);fgrid.setOrientation(LinearLayout.VERTICAL);
+        for(int i=0;i<FADES.length;i+=2){
+            LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+            for(int j=i;j<Math.min(i+2,FADES.length);j++){final int idx=j;
+                Button b=btn(FADES[j]+(idx==fadeMode()?" ✓":""),false);b.setTextSize(13);
+                int[] fs=fadeSet(idx,PINK,VIOLET,monetCols);
+                GradientDrawable gd=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{fs[0],fs[1]});gd.setCornerRadius(dp(20));
+                if(idx==fadeMode())gd.setStroke(dp(2),0xFFFFFFFF);
+                b.setBackground(gd);b.setTextColor(0xFFFFFFFF);
+                b.setOnClickListener(v->{prefs.edit().putInt("fade",idx).apply();renderKeepScroll();});
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1);
+                lp.setMargins(j==i?0:dp(8),dp(4),0,dp(4));row.addView(b,lp);}
+            fgrid.addView(row);}
+        c.addView(fgrid);
+        String monetInfo=monetPrimary!=0
+            ?"Wallpaper color detected: #"+String.format("%06X",monetPrimary&0xFFFFFF)
+                +" — pick the Monet theme or Monet fade to use it."
+            :"No wallpaper colors reported — Monet falls back to Sleek colors.";
+        TextView mi=tv(monetInfo,13,MUTED);mi.setPadding(0,dp(10),0,dp(8));c.addView(mi);
+        Button reread=btn("Re-read wallpaper colors",false);
+        reread.setOnClickListener(v->{applyTheme();toast(monetPrimary!=0
+            ?"Wallpaper #"+String.format("%06X",monetPrimary&0xFFFFFF):"No wallpaper colors found");
+            renderKeepScroll();});
+        c.addView(reread);
+        c.addView(segmented("Card corners",new String[]{"Sharp","Sleek","Round"},
+            Math.max(0,Math.min(2,prefs.getInt("corners",1))),
+            idx->{prefs.edit().putInt("corners",idx).apply();renderKeepScroll();}));
+        c.addView(segmented("Card style",new String[]{"Glass","Flat","Outline"},
+            Math.max(0,Math.min(2,prefs.getInt("cardStyle",0))),
+            idx->{prefs.edit().putInt("cardStyle",idx).apply();renderKeepScroll();}));
+        c.addView(switchRowCb("Compact layout","compact",false,this::renderKeepScroll));
+
+        LinearLayout bc=card();
+        bc.addView(tv("Animated ASCII banner",16,TEXT));
+        TextView bh=tv("Omarchy-style terminal art, colored by your theme / fade / Monet.",13,MUTED);
+        bh.setPadding(0,dp(4),0,dp(10));bc.addView(bh);
+        BannerView preview=new BannerView(this);
+        bc.addView(preview,new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+        if(bannerView==null)bannerView=preview; // settings preview animates too
+        TextView ph=tv("Preset",13,MUTED);ph.setPadding(0,dp(12),0,dp(6));bc.addView(ph);
+        bc.addView(chipGrid(BANNERS,Math.max(0,Math.min(BANNERS.length-1,prefs.getInt("banner",0))),
+            idx->{prefs.edit().putInt("banner",idx).apply();renderKeepScroll();}));
+        bc.addView(switchRowCb("Show banner","bannerOn",true,this::renderKeepScroll));
+        bc.addView(switchRowCb("Animate banner","bannerAnim",true,this::renderKeepScroll));
+        bc.addView(switchRowCb("Banner on every tab","bannerAll",false,this::renderKeepScroll));
+        bc.addView(segmented("Banner size",new String[]{"Small","Medium","Large"},
+            Math.max(0,Math.min(2,prefs.getInt("bannerSize",1))),
+            idx->{prefs.edit().putInt("bannerSize",idx).apply();renderKeepScroll();}));
+        bc.addView(segmented("Animation speed",new String[]{"Slow","Normal","Fast"},
+            Math.max(0,Math.min(2,prefs.getInt("bannerSpeed",1))),
+            idx->{prefs.edit().putInt("bannerSpeed",idx).apply();renderKeepScroll();}));
+    }
+
     LinearLayout switchRow(String label,String key,boolean def){
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,dp(6),0,dp(6));
