@@ -1,4 +1,4 @@
-# Sleek Hub v0.3.4
+# Sleek Hub v0.3.6
 
 One hub for every Sleek app: install, update (one by one or all), open, uninstall,
 version detection, and a Bugs & Suggestions tab. Clean dark-glass Sleek theme,
@@ -49,12 +49,14 @@ Manifest format:
 - `INTERNET` — fetch manifest + APKs
 - `REQUEST_INSTALL_PACKAGES` — install/update (system prompt each time)
 - `POST_NOTIFICATIONS` — update/install notifications (runtime prompt on Android 13+)
+- `ACCESS_WIFI_STATE` + `CHANGE_WIFI_MULTICAST_STATE` — mDNS-find the watch's
+  wireless-debugging endpoint for ADB install
 
 No storage, contacts, location, or shortcut permissions.
 
 ## Build
 
-`./setup.sh` then `./build.sh` (JDK 17 + Android SDK build-tools 34).
+`./setup.sh` then `./build.sh` (JDK 17 + Android SDK build-tools 35).
 Poppins Regular font binary is not in the repo snapshot; drop
 `poppins_regular.ttf` into `assets/fonts/` before building (OFL license included).
 
@@ -75,3 +77,19 @@ connected watch, sends any file to it, picks an APK to install on the watch,
 and lists files/APKs received from the watch (installable on the phone).
 Watch source lives in `wear/` — same package/signer, Wearable Data Layer
 messages + channels. No icons are added anywhere unless ticked per install.
+
+## Wear install via wireless ADB (v0.3.6)
+
+First install on a watch cannot use the Wearable Data Layer — channels only
+reach the same app already installed on the watch. So Hub now installs the
+way Wear Installer 2 does: wireless ADB, built in. On the watch enable
+Developer options → ADB debugging + Wireless debugging (same Wi-Fi as the
+phone). In Hub's Wear tab: **Find watch on Wi-Fi** (mDNS fills IP/ports),
+**Pair new device** on the watch, enter the 6-digit code + pairing port,
+tap **Pair with watch** (one-time; Hub's ADB host key is generated on-device
+and kept in app-private storage), then **Install Sleek Wear via ADB** —
+the APK streams to `cmd package install -S`, like `adb install`. Custom
+APKs picked in the Wear tab use the same route once paired. Turn Wireless
+debugging off on the watch when done. Third-party ADB components and their
+licenses: see `THIRD_PARTY.md`; `./setup.sh` fetches them into `libs/` +
+`jniLibs/` (binaries are not in the repo snapshot).

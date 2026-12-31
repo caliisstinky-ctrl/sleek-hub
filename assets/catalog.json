@@ -69,13 +69,13 @@
   {
    "name": "Sleek Hub",
    "pkg": "com.sleekhub.app",
-   "version": "0.3.5",
-   "code": 305,
+   "version": "0.3.6",
+   "code": 306,
    "desc": "Install + update all Sleek apps",
-   "changelog": "v0.3.5: Wear download fix \u2014 saves Wear APK to Downloads, plain failure message + sideload-once path when watch transfer cannot reach a fresh watch",
-   "apkUrl": "https://example.com/hub/apks/sleek-hub-v0.3.5.apk",
-   "sha256": "7d9f83731bb748c1b4a7d4f0310858a67a70a657e13463348cda13d9d86a04e2",
-   "size": "485 KB"
+   "changelog": "v0.3.6: Wear install fixed for real \u2014 wireless ADB built in (Wear Installer method): Find watch on Wi-Fi (mDNS), one-time pairing code, streams APK to watch via cmd package install",
+   "apkUrl": "https://example.com/hub/apks/sleek-hub-v0.3.6.apk",
+   "sha256": "0d08e87411fd63bbd0fad0672194df28220842f8163dbcdd04b2b27615c715a9",
+   "size": "3254 KB"
   },
   {
    "name": "Sleek Wear",

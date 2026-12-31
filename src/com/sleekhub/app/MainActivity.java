@@ -581,13 +581,18 @@ public class MainActivity extends Activity {
             // Downloads first so a failed transfer still leaves a usable APK
             // to sideload once; after that, updates flow over the channel.
             String saved=saveToDownloads(out,"sleek-wear-v"+w.version+".apk");
-            runOnUiThread(()->WearLink.sendStream(this,"/sleek/apk/"+WearLink.enc("sleek-wear-v"+w.version+".apk"),
-                null,out,m->{
-                    if(m.startsWith("Sent")){toast(m+" — confirm install on watch");notify("Sleek Wear",m);}
-                    else{String msg="Watch transfer didn't go through ("+m+"). "
-                        +(saved!=null?"Saved "+saved+" — sideload it to the watch once (Wear Installer / adb), then Hub updates it directly."
-                                       :"Check the watch is connected, then retry.");
-                        toast(msg);notify("Sleek Wear",msg);}}));
+            prefs.edit().putString("pendingWearApk",out.getAbsolutePath()).apply();
+            // Real install route = wireless ADB (Wear Installer method).
+            // Data Layer cannot reach a watch without Sleek Wear already on it.
+            String host=prefs.getString("adbHost","").trim();
+            int port=prefs.getInt("adbPort",0);
+            if(!host.isEmpty()&&port>0){
+                boolean ok=WearAdb.install(this,host,port,out,
+                    m->runOnUiThread(()->toast(m)));
+                if(ok){runOnUiThread(()->notify("Sleek Wear","Installed on watch ✓"));return;}
+            }
+            runOnUiThread(()->{tab="Wear";render();
+                toast("Downloaded. Pair once below (Wireless debugging), then Install via ADB — saved "+(saved==null?"in Hub cache":saved));});
         }catch(Throwable e){runOnUiThread(()->toast("Wear download failed: "+e.getMessage()+" — check connection and retry"));}}).start();}
     String saveToDownloads(File src,String name){
         try{
@@ -623,6 +628,7 @@ public class MainActivity extends Activity {
         Button send=btn("Install / update on watch",true);
         send.setOnClickListener(v->{if(w!=null)sendWearUpdate(w);else toast("No Wear entry in catalog");});
         c2.addView(send);
+        renderWearAdbCard(w);
         LinearLayout c3=card();c3.addView(tv("Transfer + install",16,TEXT));
         TextView hint=tv("Send any file to the watch, or pick an APK and the watch will prompt to install it. Files from the watch land in Hub's received folder below.",13,MUTED);
         hint.setPadding(0,dp(6),0,dp(10));c3.addView(hint);
@@ -639,6 +645,75 @@ public class MainActivity extends Activity {
             if(f.getName().toLowerCase().endsWith(".apk")){Button ib=btn("Install "+f.getName(),false);
                 ib.setOnClickListener(v->installFile(f,f.getName()));c4.addView(ib);}}
     }
+
+    // ---- Wireless ADB install (Wear Installer method) ----
+    EditText adbField(String hint,String val,boolean numeric){
+        EditText e=new EditText(this);e.setHint(hint);e.setText(val);
+        e.setTextColor(TEXT);e.setHintTextColor(MUTED);if(poppins!=null)e.setTypeface(poppins);
+        e.setBackground(cardBg(16));e.setPadding(dp(14),dp(10),dp(14),dp(10));
+        if(numeric)e.setInputType(InputType.TYPE_CLASS_NUMBER);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0,dp(8),0,0);e.setLayoutParams(lp);return e;}
+    int parsePort(EditText e){try{return Integer.parseInt(e.getText().toString().trim());}catch(Exception x){return 0;}}
+    void renderWearAdbCard(App w){
+        LinearLayout c=card();c.addView(tv("Install on watch (wireless ADB)",16,TEXT));
+        TextView hint=tv("Same method as Wear Installer. On the watch: Settings → Developer options → turn on ADB debugging + Wireless debugging (same Wi-Fi as phone). Tap Find watch, then Pair new device on the watch and enter its code + pairing port here. Pairing is one-time.",13,MUTED);
+        hint.setPadding(0,dp(6),0,dp(4));c.addView(hint);
+        EditText host=adbField("Watch IP (e.g. 192.168.1.7)",prefs.getString("adbHost",""),false);
+        EditText connPort=adbField("Connect port (main Wireless debugging screen)",
+            prefs.getInt("adbPort",0)>0?""+prefs.getInt("adbPort",0):"",true);
+        EditText pairPort=adbField("Pairing port (Pair new device screen)","",true);
+        EditText pairCode=adbField("Pairing code (6 digits)","",true);
+        c.addView(host);c.addView(connPort);c.addView(pairPort);c.addView(pairCode);
+        TextView status=tv(prefs.getString("adbStatus",""),13,MUTED);
+        status.setPadding(0,dp(10),0,0);
+        Button find=btn("Find watch on Wi-Fi",false);
+        find.setOnClickListener(v->{status.setText("Searching… (watch Wireless debugging must be on)");
+            new Thread(()->{List<String> found=WearAdb.discover(this,6000);
+                runOnUiThread(()->{
+                    if(found.isEmpty()){status.setText("No watch found — same Wi-Fi? Wireless debugging on? You can type IP/ports manually.");return;}
+                    for(String e:found){String[] parts=e.split(" ");String[] hp=parts[1].split(":");
+                        host.setText(hp[0]);
+                        if(parts[0].equals("connect"))connPort.setText(hp[1]);
+                        else pairPort.setText(hp[1]);}
+                    status.setText("Found: "+found+" — now Pair new device on watch, enter code, tap Pair.");});
+            }).start();});
+        Button pair=btn("Pair with watch",false);
+        pair.setOnClickListener(v->{
+            String h=host.getText().toString().trim();int pp=parsePort(pairPort);
+            String code=pairCode.getText().toString().trim();
+            if(h.isEmpty()||pp<=0||code.isEmpty()){toast("Need watch IP, pairing port + code");return;}
+            prefs.edit().putString("adbHost",h).apply();
+            status.setText("Pairing… keep watch screen awake");
+            new Thread(()->{boolean ok=WearAdb.pair(this,h,pp,code,
+                    m->runOnUiThread(()->status.setText(m)));
+                if(ok)runOnUiThread(()->{prefs.edit().putString("adbStatus","Paired ✓").apply();
+                    toast("Paired — check connect port, then Install via ADB");});
+            }).start();});
+        Button inst=btn("Install Sleek Wear via ADB",true);
+        inst.setOnClickListener(v->{
+            String h=host.getText().toString().trim();int cp=parsePort(connPort);
+            if(h.isEmpty()||cp<=0){toast("Need watch IP + connect port (Find watch fills them)");return;}
+            prefs.edit().putString("adbHost",h).putInt("adbPort",cp).apply();
+            String pending=prefs.getString("pendingWearApk","");
+            File apk=pending.isEmpty()?null:new File(pending);
+            if(apk==null||!apk.exists()){
+                if(w!=null){toast("Downloading Sleek Wear first…");sendWearUpdate(w);}
+                else toast("No Wear entry in catalog");
+                return;}
+            status.setText("Installing…");
+            new Thread(()->{boolean ok=WearAdb.install(this,h,cp,apk,
+                    m->runOnUiThread(()->status.setText(m)));
+                runOnUiThread(()->{if(ok){notify("Sleek Wear","Installed on watch ✓");
+                    prefs.edit().putString("adbStatus","Installed on watch ✓").apply();}});
+            }).start();});
+        for(Button b:new Button[]{find,pair,inst}){
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0,dp(8),0,0);b.setLayoutParams(lp);c.addView(b);}
+        c.addView(status);
+    }
     void pickFile(int req,String type){
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType(type);try{startActivityForResult(i,req);}catch(Exception e){toast("No file picker");}}
@@ -650,6 +725,20 @@ public class MainActivity extends Activity {
             if(cur!=null&&cur.moveToFirst()){int idx=cur.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
                 if(idx>=0&&cur.getString(idx)!=null)name=cur.getString(idx);cur.close();}}catch(Exception ignored){}
         boolean apk=req==42||name.toLowerCase().endsWith(".apk");
+        String adbHost=prefs.getString("adbHost","").trim();int adbPort=prefs.getInt("adbPort",0);
+        if(apk&&!adbHost.isEmpty()&&adbPort>0){
+            final String fname=name;
+            toast("Installing "+name+" on watch via ADB…");
+            new Thread(()->{try{
+                File tmp=new File(getCacheDir(),"wear-pick.apk");
+                InputStream is=getContentResolver().openInputStream(uri);
+                OutputStream os=new FileOutputStream(tmp);byte[] b=new byte[32768];int n;
+                while((n=is.read(b))>0)os.write(b,0,n);os.close();is.close();
+                boolean ok=WearAdb.install(this,adbHost,adbPort,tmp,
+                    m->runOnUiThread(()->toast(m)));
+                runOnUiThread(()->notify("Sleek Wear",ok?fname+" installed on watch ✓":fname+" install failed — see Wear tab"));
+            }catch(Throwable e){runOnUiThread(()->toast("ADB install failed: "+e.getMessage()));}}).start();
+            return;}
         toast("Sending "+name+" to watch…");
         WearLink.sendStream(this,(apk?"/sleek/apk/":"/sleek/file/")+WearLink.enc(name),uri,null,
             m->{toast(m);notify("Sleek Wear",m);});
@@ -739,7 +828,7 @@ public class MainActivity extends Activity {
         t.setPadding(0,dp(6),0,0);c3.addView(t);
         LinearLayout c4=card();
         c4.addView(tv("About",16,TEXT));
-        TextView a=tv("Sleek Hub v0.3.4 · by Cali\nDownloads are SHA-256 checked when the manifest provides a hash.",13,MUTED);
+        TextView a=tv("Sleek Hub v0.3.6 · by Cali\nDownloads are SHA-256 checked when the manifest provides a hash.",13,MUTED);
         a.setPadding(0,dp(6),0,0);c4.addView(a);
     }
 

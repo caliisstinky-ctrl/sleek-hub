@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Sleek Hub v0.3.5 — manual build-tools pipeline (no Gradle needed)
+# Sleek Hub v0.3.6 — manual build-tools pipeline (no Gradle needed)
 set -euo pipefail
 cd "$(dirname "$0")"
 export JAVA_HOME="${JAVA_HOME:-$HOME/workspace/jdk/current}"; export PATH="$JAVA_HOME/bin:$PATH"
-SDK="${ANDROID_SDK:-$HOME/workspace/android-sdk}"; BT="$SDK/build-tools/34.0.0"; JAR="$SDK/platforms/android-34/android.jar"
+SDK="${ANDROID_SDK:-$HOME/workspace/android-sdk}"
+# D8 from build-tools 34 crashes on libadb-android enum classes; 35+ required.
+BT="$SDK/build-tools/35.0.0"; [ -x "$BT/d8" ] || BT="$SDK/build-tools/34.0.0"; JAR="$SDK/platforms/android-34/android.jar"
 OUT=build; rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex"
 "$BT/aapt2" compile --dir res -o "$OUT/res.zip"
 "$BT/aapt2" link -o "$OUT/unsigned.apk" -I "$JAR" --manifest AndroidManifest.xml --java "$OUT/gen" -A assets "$OUT/res.zip" --min-sdk-version 26 --target-sdk-version 34
@@ -12,11 +14,13 @@ LIBS=$(ls libs/*.jar | tr "\n" ":" | sed "s/:$//")
 javac -encoding UTF-8 -source 17 -target 17 -cp "$JAR:$LIBS" -d "$OUT/classes" @"$OUT/sources.txt"
 "$BT/d8" --lib "$JAR" --min-api 26 --output "$OUT/dex" $(find "$OUT/classes" -name '*.class') libs/*.jar
 cp "$OUT/unsigned.apk" "$OUT/with-dex.apk"; (cd "$OUT/dex" && zip -q ../with-dex.apk *.dex)
+# Native libs for wireless-ADB pairing (Conscrypt TLS + SPAKE2)
+if [ -d jniLibs ]; then mkdir -p "$OUT/lib"; cp -r jniLibs/* "$OUT/lib/"; (cd "$OUT" && zip -q -r with-dex.apk lib); fi
 "$BT/zipalign" -f 4 "$OUT/with-dex.apk" "$OUT/aligned.apk"
 if [ ! -f debug.keystore ]; then cp "$HOME/workspace/sleek-mail/debug.keystore" debug.keystore 2>/dev/null || keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Cali,C=US"; fi
 mkdir -p "$HOME/workspace/your_files"
-"$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android --out "$HOME/workspace/your_files/sleek-hub-v0.3.5.apk" "$OUT/aligned.apk"
-"$BT/apksigner" verify --verbose "$HOME/workspace/your_files/sleek-hub-v0.3.5.apk"
-"$BT/aapt2" dump badging "$HOME/workspace/your_files/sleek-hub-v0.3.5.apk"
-"$BT/aapt2" dump permissions "$HOME/workspace/your_files/sleek-hub-v0.3.5.apk"
-sha256sum "$HOME/workspace/your_files/sleek-hub-v0.3.5.apk"; ls -l "$HOME/workspace/your_files/sleek-hub-v0.3.5.apk"
+"$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android --out "$HOME/workspace/your_files/sleek-hub-v0.3.6.apk" "$OUT/aligned.apk"
+"$BT/apksigner" verify --verbose "$HOME/workspace/your_files/sleek-hub-v0.3.6.apk"
+"$BT/aapt2" dump badging "$HOME/workspace/your_files/sleek-hub-v0.3.6.apk"
+"$BT/aapt2" dump permissions "$HOME/workspace/your_files/sleek-hub-v0.3.6.apk"
+sha256sum "$HOME/workspace/your_files/sleek-hub-v0.3.6.apk"; ls -l "$HOME/workspace/your_files/sleek-hub-v0.3.6.apk"

@@ -1,3 +1,27 @@
+# Sleek Hub v0.3.6 — release notes
+
+- **Wear install actually transfers + installs now** — root cause: the
+  Wearable Data Layer channel can only reach Sleek Wear if it is already
+  on the watch, so a first install could never arrive. Hub now uses the
+  Wear Installer method built in: wireless ADB.
+- Wear tab → **Find watch on Wi-Fi** (mDNS discovery fills watch IP +
+  connect/pairing ports), **Pair with watch** with the 6-digit code from
+  the watch's Wireless debugging → Pair new device screen (SPAKE2 + TLS
+  pairing, one-time; Hub's ADB host key is generated on-device and kept
+  in app-private storage), then **Install Sleek Wear via ADB** streams
+  the APK to `cmd package install -S` like `adb install` and reports the
+  watch's real Success/Failure result.
+- "Install / update on watch" downloads + hash-checks the Wear APK, then
+  installs via ADB when paired, otherwise lands on the Wear tab ready to
+  pair. Custom APKs picked in the Wear tab also install via ADB once
+  paired. Data Layer still handles ping/file transfer and watch→phone.
+- Watch setup: Developer options → ADB debugging + Wireless debugging on,
+  same Wi-Fi as phone; turn Wireless debugging off when done.
+- New permissions only for mDNS discovery: ACCESS_WIFI_STATE +
+  CHANGE_WIFI_MULTICAST_STATE. Third-party ADB libs (libadb-android,
+  spake2, Conscrypt, Bouncy Castle slim) fetched by setup.sh — see
+  THIRD_PARTY.md.
+
 # Sleek Hub v0.3.5 — release notes
 
 - **Wear download fix** — first Wear install could fail with no usable
