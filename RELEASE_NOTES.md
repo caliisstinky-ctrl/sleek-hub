@@ -1,3 +1,29 @@
+# Sleek Hub v0.3.15 — release notes
+
+- **Root install fallback — updating works even when the system
+  installer is broken.** Session installs depend on the system
+  package-installer confirm UI; if that UI is disabled (installer
+  takeover), verification-blocked, or sessions keep aborting, every
+  update fails — Hub's own included. Hub now installs via root
+  (`su` + `pm install -r -d`) first: no confirm dialog, no
+  silent-update permission (the permission Play Protect flagged in
+  v0.3.13 stays removed — permission list unchanged).
+- Root install also re-enables the system package installer
+  (`pm enable`), so the normal confirm path heals itself too.
+- Fallbacks both ways: no root / root denied / root timeout → normal
+  system session install. Root-first OFF in Settings → Updates →
+  system installer first, and a failed session (aborted / blocked /
+  verification) retries the cached APK once via root. Cancelling the
+  confirm dialog yourself is respected — no root retry after a cancel.
+- Real package errors (signature mismatch, insufficient storage,
+  invalid APK) are reported as-is instead of double-prompting through
+  both paths. Queue, Update All, self-update-last, crash-log
+  auto-send, and per-install home-icon option all work the same on
+  the root path. First root install asks for a Magisk/SleekGisk grant.
+- Bootstrap: if the installed Hub can't install anything, install
+  this build once outside Hub (Sleek Installer root mode / direct
+  APK), then updates go through Hub again.
+
 # Sleek Hub v0.3.14 — release notes
 
 - **Play Protect "harmful app" block fixed** — v0.3.13 declared

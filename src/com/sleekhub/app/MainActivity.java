@@ -258,6 +258,30 @@ public class MainActivity extends Activity {
             if(!busy&&currentPkg==null)return;
             int status=i.getIntExtra("status",0);
             boolean pendingShown=i.getBooleanExtra("pendingShown",false);
+            // Root fallback: system session failed (aborted / verification /
+            // blocked — e.g. system installer disabled by a takeover, so the
+            // confirm UI never appears). Retry the cached APK once via root
+            // pm install, which needs no confirm UI at all. A user cancel
+            // (dialog was shown, then ABORTED) is respected — no root retry.
+            // When root-first is ON the session only ran because root was
+            // already unavailable, so retrying root would just re-prompt.
+            boolean userCancel=status==PackageInstaller.STATUS_FAILURE_ABORTED&&pendingShown;
+            if(status!=PackageInstaller.STATUS_SUCCESS&&!userCancel&&!rootInstallOn()
+                    &&prefs.getInt("rootFallback_"+pkg,0)<1){
+                File cached=new File(getCacheDir(),pkg+".apk");
+                if(cached.exists()&&cached.length()>0)for(App a:apps)if(a.pkg.equals(pkg)&&!a.wear){
+                    prefs.edit().putInt("rootFallback_"+pkg,1)
+                        .putString("currentPkg",pkg)
+                        .putLong("currentSince",System.currentTimeMillis()).commit();
+                    busy=true;currentPkg=pkg;
+                    toast(a.name+" system install failed — retrying with root");
+                    new Thread(()->{String[] err={null};
+                        int r=rootInstall(a,cached,err);
+                        if(r==0)finishInstall(a,true,null);
+                        else finishInstall(a,false,r==2?err[0]
+                            :"system install failed and root is unavailable");
+                    }).start();
+                    return;}}
             busy=false;currentPkg=null;
             // System abandoned the session before any confirm dialog was
             // shown (not a user cancel): retry that one app once, with
@@ -291,11 +315,11 @@ public class MainActivity extends Activity {
         String f=i.getStringExtra("installFile");
         if(f!=null)installFile(new File(f),i.getStringExtra("installName"));}
     void installFile(File apk,String name){
-        if(Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
+        if(!rootInstallOn()&&Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
             toast("Allow Hub to install apps, then try again");
             try{startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}return;}
         busy=true;new Thread(()->{try{App a=new App(new JSONObject());a.name=name==null?apk.getName():name;a.pkg="";
-            try{sessionInstall(a,apk);}catch(Exception e){runOnUiThread(()->{busy=false;toast("Install failed: "+e.getMessage());});}
+            try{installApk(a,apk);}catch(Exception e){runOnUiThread(()->{busy=false;toast("Install failed: "+e.getMessage());});}
         }catch(Exception e){busy=false;}}).start();}
     @Override protected void onDestroy(){stopAnim();try{if(resultReceiver!=null)unregisterReceiver(resultReceiver);}catch(Exception ignored){}super.onDestroy();}
     @Override protected void onPause(){stopAnim();super.onPause();}
@@ -603,7 +627,7 @@ public class MainActivity extends Activity {
         finally{advancing=false;}}
 
     void install(App a,boolean addIcon){
-        try{prefs.edit().remove("abortRetry_"+a.pkg).commit();}catch(Throwable ignored){}
+        try{prefs.edit().remove("abortRetry_"+a.pkg).remove("rootFallback_"+a.pkg).commit();}catch(Throwable ignored){}
         installInner(a,addIcon);}
     void installRetry(App a){installInner(a,false);}
     void installInner(App a,boolean addIcon){
@@ -611,7 +635,7 @@ public class MainActivity extends Activity {
         if(a.apkUrl==null||a.apkUrl.isEmpty()){
             toast("No download in catalog yet for "+a.name+" — set a manifest URL in Settings and Refresh");
             currentPkg=null;if(!updateQueue.isEmpty())queueHandler.postDelayed(()->nextInQueue(),400);return;}
-        if(Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
+        if(!rootInstallOn()&&Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
             toast("Allow Hub to install apps, then try again");
             try{startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}
             updateQueue.clear();saveQueue();currentPkg=null;return;}
@@ -634,7 +658,7 @@ public class MainActivity extends Activity {
                 prefs.edit().putBoolean("pin_"+a.pkg,addIcon).apply();
                 // Write/commit the session on this background thread, never
                 // the UI thread (APK copy+fsync there froze/crashed Hub).
-                try{sessionInstall(a,out);}
+                try{installApk(a,out);}
                 catch(Throwable e){runOnUiThread(()->{busy=false;currentPkg=null;
                     prefs.edit().remove("currentPkg").remove("currentSince").commit();
                     try{toast("Install failed: "+e.getMessage());}catch(Throwable ignored){}
@@ -661,6 +685,117 @@ public class MainActivity extends Activity {
         InputStream in=new FileInputStream(f);byte[] buf=new byte[16384];int n;
         while((n=in.read(buf))>0)md.update(buf,0,n);in.close();
         StringBuilder sb=new StringBuilder();for(byte b:md.digest())sb.append(String.format("%02x",b));return sb.toString();}
+
+    // ---- Root install (primary) + system session (fallback) ----
+    // Session installs depend on the system package-installer confirm UI.
+    // If that UI is disabled/broken (installer takeover, Play Protect
+    // verification block, aborted sessions) EVERY update fails, Hub's own
+    // included — v0.3.12-v0.3.14 all hit some form of this. Root
+    // `pm install` needs no confirm UI and no silent-update permission
+    // (that permission is what Play Protect flagged in v0.3.13 — it stays
+    // removed). Root-first is ON by default (Settings -> Updates); if root
+    // is missing/denied Hub falls back to the normal system session, and
+    // if root-first is OFF a failed session still retries once via root.
+    boolean rootInstallOn(){return prefs.getBoolean("rootInstall",true);}
+    static String shQuote(String s){return "'"+s.replace("'","'\\''")+"'";}
+    // Returns 0 = installed, 1 = root unavailable (caller falls back to
+    // session), 2 = pm hard failure (err[0] set; session would fail too).
+    int rootInstall(App a,File apk,String[] err){
+        String tmp="/data/local/tmp/sleekhub-install.apk";
+        // Also re-enable the system installer: a takeover that disabled it
+        // is what breaks session confirm dialogs in the first place.
+        String cmd="pm enable com.google.android.packageinstaller >/dev/null 2>&1;"
+            +"pm enable com.android.packageinstaller >/dev/null 2>&1;"
+            +"cp "+shQuote(apk.getAbsolutePath())+" "+tmp+" && chmod 644 "+tmp+";"
+            +"pm install -r -d -i "+getPackageName()+" --user 0 "+tmp+";"
+            +"rc=$?;rm -f "+tmp+";exit $rc";
+        try{
+            runOnUiThread(()->toast("Installing "+a.name+" via root…"));
+            java.lang.Process pr=new ProcessBuilder("su","-c",cmd)
+                .redirectErrorStream(true).start();
+            StringBuilder sb=new StringBuilder();
+            Thread reader=new Thread(()->{try{
+                BufferedReader br=new BufferedReader(new InputStreamReader(pr.getInputStream()));
+                String line;while((line=br.readLine())!=null)sb.append(line).append('\n');
+            }catch(Throwable ignored){}});
+            reader.start();
+            // Long timeout: first run waits on the Magisk grant prompt.
+            boolean done=pr.waitFor(180,java.util.concurrent.TimeUnit.SECONDS);
+            if(!done){try{pr.destroyForcibly();}catch(Throwable ignored){}
+                err[0]="root install timed out";return 1;}
+            reader.join(2000);
+            String out=sb.toString().trim();
+            if(out.contains("Success"))return 0;
+            int fi=out.indexOf("Failure [");
+            if(fi>=0){
+                String code=out.substring(fi+9);
+                int end=code.indexOf(']');
+                if(end>0)code=code.substring(0,end);
+                // Real package problems: the system session would fail the
+                // same way, so report instead of double-prompting. Anything
+                // else (path/SELinux/read errors) falls back to session.
+                if(code.contains("UPDATE_INCOMPATIBLE")||code.contains("VERSION_DOWNGRADE")
+                        ||code.contains("INSUFFICIENT_STORAGE")||code.contains("INVALID_APK")
+                        ||code.contains("VERIFICATION")||code.contains("DUPLICATE_PACKAGE")
+                        ||code.contains("CONFLICTING_PROVIDER")){
+                    err[0]=code;return 2;}
+                err[0]=code;return 1;
+            }
+            // No pm verdict = su missing/denied/copy failed: session fallback.
+            err[0]=out.isEmpty()?"root unavailable":out;
+            return 1;
+        }catch(Throwable e){
+            err[0]=e.getMessage()==null?"root unavailable":e.getMessage();
+            return 1;
+        }
+    }
+    // Synchronous install completion (root path): mirror what the session
+    // result receiver does — clear busy/markers, toast/notify, optional
+    // home icon, advance the queue. For Hub self-update the process may be
+    // replaced before this runs; ReplacedReceiver + restoreQueue cover it.
+    void finishInstall(App a,boolean ok,String msg){
+        runOnUiThread(()->{try{
+            busy=false;currentPkg=null;
+            if(ok&&a.pkg!=null&&!a.pkg.isEmpty())
+                prefs.edit().remove("abortRetry_"+a.pkg).remove("rootFallback_"+a.pkg).commit();
+            prefs.edit().remove("currentPkg").remove("currentSince").commit();saveQueue();
+            toast(ok?a.name+" installed":a.name+" install failed"+(msg==null?"":": "+msg));
+            notify(a.name+(ok?" installed":" install failed"),ok?"Done":(msg==null?"Failed":msg));
+            if(ok&&a.pkg!=null&&!a.pkg.isEmpty()&&prefs.getBoolean("pin_"+a.pkg,false)){
+                prefs.edit().remove("pin_"+a.pkg).apply();
+                try{ShortcutManager sm=getSystemService(ShortcutManager.class);
+                    Intent launch=getPackageManager().getLaunchIntentForPackage(a.pkg);
+                    if(sm!=null&&sm.isRequestPinShortcutSupported()&&launch!=null){
+                        ShortcutInfo info=new ShortcutInfo.Builder(this,"pin_"+a.pkg)
+                            .setShortLabel(a.name)
+                            .setIcon(android.graphics.drawable.Icon.createWithResource(this,R.mipmap.ic_launcher))
+                            .setIntent(launch).build();
+                        sm.requestPinShortcut(info,null);}
+                }catch(Throwable ignored){}
+            }else if(a.pkg!=null&&!a.pkg.isEmpty())
+                prefs.edit().remove("pin_"+a.pkg).apply();
+            try{render();}catch(Throwable ignored){}
+            if(!updateQueue.isEmpty())queueHandler.postDelayed(()->nextInQueue(),900);
+            else if(prefs.getBoolean("autocheck",true))refresh(false);
+        }catch(Throwable ignored){busy=false;currentPkg=null;}});
+    }
+    void installApk(App a,File apk)throws Exception{
+        if(rootInstallOn()){
+            String[] err={null};
+            int r=rootInstall(a,apk,err);
+            if(r==0){finishInstall(a,true,null);return;}
+            if(r==2){finishInstall(a,false,err[0]);return;}
+            runOnUiThread(()->toast("Root unavailable — using system installer"));
+        }
+        if(Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
+            runOnUiThread(()->{try{startActivity(new Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:"+getPackageName())));}catch(Throwable ignored){}});
+            finishInstall(a,false,"allow Hub to install apps, then try again");
+            return;
+        }
+        sessionInstall(a,apk);
+    }
 
     void sessionInstall(App a,File apk)throws Exception{
         PackageInstaller pi=getPackageManager().getPackageInstaller();
@@ -1051,7 +1186,7 @@ public class MainActivity extends Activity {
             toast("Saved");refresh(true);});
         LinearLayout cm=card();
         cm.addView(tv("Updates",16,TEXT));
-        TextView mh=tv(autoMode()?"Auto: Hub checks, downloads and starts installing updates itself. Android may still ask you to confirm each install."
+        TextView mh=tv(autoMode()?"Auto: Hub checks, downloads and installs updates itself (root install skips the confirm dialog; system installer may still ask)."
             :"Manual: Hub checks and tells you, but nothing downloads until you tap Update.",13,MUTED);
         mh.setPadding(0,dp(4),0,dp(10));cm.addView(mh);
         LinearLayout mrow=new LinearLayout(this);mrow.setOrientation(LinearLayout.HORIZONTAL);
@@ -1062,6 +1197,9 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams mlp=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1);
         mlp.setMargins(dp(8),0,0,0);mrow.addView(aut,mlp);cm.addView(mrow);
         LinearLayout c2=card();
+        c2.addView(switchRow("Root install first (skip system confirm)","rootInstall",true));
+        TextView rh=tv("On: updates install via root (pm install) — no confirm dialog, works even if the system installer is disabled/broken. Grant Hub root once in Magisk/SleekGisk. No root or denied? Hub falls back to the normal system installer. Off: system installer first, and a failed install still retries once via root.",13,MUTED);
+        rh.setPadding(0,dp(2),0,dp(8));c2.addView(rh);
         c2.addView(switchRow("Auto-check on open","autocheck",true));
         c2.addView(switchRow("Notify on updates + installs","notify",true));
         c2.addView(switchRow("Auto-send crash logs to Muse","crashAutoSend",true));

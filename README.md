@@ -33,8 +33,12 @@ launcher placed — long-press those; only the default launcher controls them.
 Hub reads a JSON manifest catalog. Bundled catalog ships in `assets/catalog.json`;
 set your own manifest URL in Settings and Hub fetches + caches it, compares
 installed versionCode vs catalog `code`, and offers Get/Update. Downloads are
-SHA-256 checked when the manifest provides `sha256`, then installed via the
-system PackageInstaller (you confirm each install).
+SHA-256 checked when the manifest provides `sha256`. Installs go via root
+(`su` + `pm install`, no confirm dialog) by default — Settings → Updates can
+switch to system-installer-first, with a one-time root retry if a system
+install fails. No root / root denied falls back to the system PackageInstaller
+(you confirm each install). Root install also re-enables the system package
+installer if a takeover disabled it.
 
 Manifest format:
 
