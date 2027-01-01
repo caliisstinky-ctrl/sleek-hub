@@ -214,6 +214,17 @@ public class MainActivity extends Activity {
         }catch(Throwable ignored){}}
     @Override protected void onCreate(Bundle b){super.onCreate(b);
         prefs=getSharedPreferences("hub",MODE_PRIVATE);
+        try{long vc=installedCode(getPackageName());
+            if(prefs.getLong("lastVersionCode",0)!=vc){
+                // New Hub build = previous self-update finished (or a
+                // sideload replaced a wedged build). Any in-flight
+                // marker belongs to the dead old process; clear it so
+                // Update/Update All can never wedge as busy forever.
+                // The saved queue itself is kept and resumes.
+                prefs.edit().putLong("lastVersionCode",vc)
+                    .remove("currentPkg").remove("currentSince")
+                    .remove("pendingPkg").remove("currentSessionId").commit();
+            }}catch(Throwable ignored){}
         int qi=(int)(Math.random()*QUOTES.length);
         if(qi==prefs.getInt("lastQuote",-1))qi=(qi+1)%QUOTES.length;
         prefs.edit().putInt("lastQuote",qi).apply();openQuote=QUOTES[qi];
@@ -660,24 +671,16 @@ public class MainActivity extends Activity {
         PackageInstaller.SessionParams params=new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         if(a.pkg!=null&&!a.pkg.isEmpty())params.setAppPackageName(a.pkg);
         try{params.setSize(apk.length());}catch(Throwable ignored){}
-        // Silent update is only legal when Hub is the installer of
-        // record / update owner (or updating itself) AND declares
-        // UPDATE_PACKAGES_WITHOUT_USER_ACTION. Sleek apps were first
-        // installed by Sleek Installer, so Hub usually is NOT eligible:
-        // asking for USER_ACTION_NOT_REQUIRED anyway got the session
-        // aborted instead of showing the confirm dialog. Only ask when
-        // eligible; otherwise explicitly require user action so Android
-        // sends STATUS_PENDING_USER_ACTION and we launch the confirm.
+        // NEVER request silent update. v0.3.13 declared
+        // UPDATE_PACKAGES_WITHOUT_USER_ACTION for it and Play Protect
+        // flagged Hub as harmful and blocked installing/updating
+        // altogether. Permission removed; every install (Hub itself
+        // included) explicitly requires user action, so Android sends
+        // STATUS_PENDING_USER_ACTION and we launch the system confirm
+        // dialog. One tap per app, but installs actually go through.
         if(Build.VERSION.SDK_INT>=31)try{
-            boolean eligible=a.pkg!=null&&a.pkg.equals(getPackageName());
-            if(!eligible&&a.pkg!=null&&!a.pkg.isEmpty())try{
-                InstallSourceInfo src=getPackageManager().getInstallSourceInfo(a.pkg);
-                if(getPackageName().equals(src.getInstallingPackageName()))eligible=true;
-                if(Build.VERSION.SDK_INT>=34&&getPackageName().equals(src.getUpdateOwnerPackageName()))eligible=true;
-            }catch(Throwable ignored){}
-            params.setRequireUserAction(eligible
-                ?PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED
-                :PackageInstaller.SessionParams.USER_ACTION_REQUIRED);
+            params.setRequireUserAction(
+                PackageInstaller.SessionParams.USER_ACTION_REQUIRED);
         }catch(Throwable ignored){}
         int sid=pi.createSession(params);
         PackageInstaller.Session session=null;

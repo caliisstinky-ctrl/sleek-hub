@@ -1,3 +1,18 @@
+# Sleek Hub v0.3.14 — release notes
+
+- **Play Protect "harmful app" block fixed** — v0.3.13 declared
+  `UPDATE_PACKAGES_WITHOUT_USER_ACTION` (silent updates) and Play Protect
+  flagged Hub as harmful, blocking Hub's own install and breaking
+  updating in general. The permission is removed entirely.
+- Hub never requests silent updates anymore: every install, Hub itself
+  included, explicitly requires user action and shows the normal Android
+  confirm dialog. One tap per app, but installs go through.
+- First open of a new Hub build clears any stale in-flight install
+  marker left by the replaced/wedged old build (saved queue is kept and
+  resumes), so Update / Update All can't dead-end as "already working".
+- Bootstrap: install this build once via Sleek Installer / direct APK —
+  the blocked v0.3.13 can't update itself past Play Protect.
+
 # Sleek Hub v0.3.13 — release notes
 
 - **INSTALL_FAILED_ABORTED ("Session was abandoned") fix** — three stacked
