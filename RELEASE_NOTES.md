@@ -1,3 +1,39 @@
+# Sleek Hub v0.4.2 — release notes
+
+- **Extra downloads in the app sheet.** Catalog entries can now carry
+  `extraDownloads` (label/url/sha256/note/file). Buttons show under the
+  app (first use: SleekViper driver modules), downloads are SHA-256
+  checked and saved to Downloads — never auto-installed or auto-flashed.
+- SleekViper now lists both driver modules (AIDL + Legacy HIDL v2.1.2)
+  as extra downloads; flash ONE in Magisk/SleekGisk and reboot.
+- Includes v0.4.1: no `REQUEST_INSTALL_PACKAGES` (Play Protect hostile-
+  downloader fix), root `pm install` or Sleek Installer handoff.
+- Same signer as v0.4.0/v0.4.1 — installs over, settings kept.
+  Permissions unchanged: INTERNET, POST_NOTIFICATIONS, Wi-Fi state.
+  Not device-tested yet: update Hub, tap SleekViper, driver buttons
+  should show under Extra downloads.
+
+# Sleek Hub v0.4.1 — release notes
+
+- **Play Protect "Harmful app blocked" fixed — install permission removed.**
+  v0.4.0 still declared `REQUEST_INSTALL_PACKAGES`. With `INTERNET`
+  (downloads APKs) that is the exact pair Play Protect classifies as a
+  hostile downloader: "This app can install potentially harmful apps
+  without your permission" — a hard block with no Install-anyway, seen
+  installing v0.4.0 from the browser. Hub now declares **no install
+  permission at all**, and the PackageInstaller session code is gone.
+- Installs still work both ways: root `pm install` first (needs no
+  Android permission, no confirm dialog, same as v0.4.0), and without
+  root Hub hands the SHA-256/package/signer-verified APK to **Sleek
+  Installer**, which shows its confirm UI and installs under its own
+  permission. Update All pauses at a handoff instead of firing the
+  whole queue into Installer; tap Update All again after.
+- Same signer as v0.4.0 — installs over it, settings kept. If Play
+  Protect still blocks the direct APK (reputation can lag a build),
+  update Hub from inside the installed Hub or via Sleek Installer root
+  mode — both bypass the browser-install block — or pause Play Protect
+  scanning for the one install, then turn it back on.
+
 # Sleek Hub v0.4.0 — release notes
 
 - **Install engine redo — installing/updating verified end to end.**

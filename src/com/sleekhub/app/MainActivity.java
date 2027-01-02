@@ -113,10 +113,17 @@ public class MainActivity extends Activity {
     Set<String> autoTried=new HashSet<>();
     boolean autoMode(){return prefs.getString("updateMode","manual").equals("auto");}
 
+    static class Extra{String label,url,sha256,note,file;
+        Extra(JSONObject o){label=o.optString("label");url=o.optString("url");sha256=o.optString("sha256");
+            note=o.optString("note");file=o.optString("file");}}
     static class App{String name,pkg,version,desc,changelog,apkUrl,sha256,size; long code; boolean wear;
+        java.util.List<Extra> extras=new java.util.ArrayList<>();
         App(JSONObject o){name=o.optString("name");pkg=o.optString("pkg");version=o.optString("version");
             code=o.optLong("code");desc=o.optString("desc");changelog=o.optString("changelog");
-            apkUrl=o.optString("apkUrl");sha256=o.optString("sha256");size=o.optString("size");wear=o.optBoolean("wear");}}
+            apkUrl=o.optString("apkUrl");sha256=o.optString("sha256");size=o.optString("size");wear=o.optBoolean("wear");
+            JSONArray ex=o.optJSONArray("extraDownloads");
+            if(ex!=null)for(int i=0;i<ex.length();i++){JSONObject e=ex.optJSONObject(i);
+                if(e!=null&&!e.optString("url").isEmpty())extras.add(new Extra(e));}}}
 
     int dp(int v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
     GradientDrawable cardBg(int r){
@@ -319,9 +326,8 @@ public class MainActivity extends Activity {
         String f=i.getStringExtra("installFile");
         if(f!=null)installFile(new File(f),i.getStringExtra("installName"));}
     void installFile(File apk,String name){
-        if(!rootInstallOn()&&Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
-            toast("Allow Hub to install apps, then try again");
-            try{startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}return;}
+        if(!rootInstallOn()&&!installerPresent()){
+            toast("Grant Hub root or install Sleek Installer, then try again");return;}
         if(busy){toast("Already working on an install");return;}
         busy=true;new Thread(()->{try{App a=new App(new JSONObject());
             PackageInfo pi=getPackageManager().getPackageArchiveInfo(apk.getAbsolutePath(),0);
@@ -558,6 +564,16 @@ public class MainActivity extends Activity {
         c.addView(iconBox);
         TextView note=tv("Off by default — Hub never adds icons unless you tick this.",12,MUTED);
         note.setPadding(dp(36),0,0,dp(14));c.addView(note);
+        if(!a.extras.isEmpty()){
+            TextView eh=tv("Extra downloads",15,TEXT);eh.setPadding(0,dp(2),0,dp(6));c.addView(eh);
+            for(Extra e:a.extras){
+                Button eb=btn(e.label.isEmpty()?"Download extra":e.label,false);
+                eb.setOnClickListener(v->{d.dismiss();downloadExtra(a,e);});
+                c.addView(eb);
+                if(!e.note.isEmpty()){TextView en=tv(e.note,12,MUTED);
+                    en.setPadding(0,dp(4),0,dp(10));c.addView(en);}
+            }
+        }
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
         String label=a.wear?"Send to watch":inst<0?"Get":hasUpdate(a)?"Update":"Reinstall";
         Button main=btn(label,true);
@@ -654,9 +670,8 @@ public class MainActivity extends Activity {
         if(a.apkUrl==null||a.apkUrl.isEmpty()){
             toast("No download in catalog yet for "+a.name+" — set a manifest URL in Settings and Refresh");
             currentPkg=null;if(!updateQueue.isEmpty())queueHandler.postDelayed(()->nextInQueue(),400);return;}
-        if(!rootInstallOn()&&Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
-            toast("Allow Hub to install apps, then try again");
-            try{startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}
+        if(!rootInstallOn()&&!installerPresent()){
+            toast("Grant Hub root or install Sleek Installer, then try again");
             updateQueue.clear();saveQueue();currentPkg=null;return;}
         busy=true;currentPkg=a.pkg;
         // commit() before anything can kill us (self-update replaces Hub).
@@ -873,77 +888,62 @@ public class MainActivity extends Activity {
             else if(prefs.getBoolean("autocheck",true))refresh(false);
         }catch(Throwable ignored){busy=false;currentPkg=null;}});
     }
+    // Hub holds NO install permission (see manifest: INTERNET + install
+    // permission = Play Protect "hostile downloader" hard block). Root
+    // pm install needs no Android permission; without root the verified
+    // APK is handed to Sleek Installer, which confirms + installs under
+    // its own permission. No PackageInstaller session code at all.
+    boolean installerPresent(){
+        try{getPackageManager().getPackageInfo("com.sleekinstallerreborn.app",0);return true;}
+        catch(Throwable e){return false;}}
     void installApk(App a,File apk)throws Exception{
         if(rootInstallOn()){
             String[] err={null};
             int r=rootInstall(a,apk,err);
             if(r==0){finishInstall(a,true,null);return;}
             if(r==2){finishInstall(a,false,err[0]);return;}
-            runOnUiThread(()->toast("Root unavailable — using system installer"));
+            runOnUiThread(()->toast("Root unavailable — handing to Sleek Installer"));
         }
-        if(Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
-            runOnUiThread(()->{try{startActivity(new Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:"+getPackageName())));}catch(Throwable ignored){}});
-            finishInstall(a,false,"allow Hub to install apps, then try again");
+        if(!installerPresent()){
+            finishInstall(a,false,"no root and Sleek Installer isn't installed — grant Hub root in Magisk/SleekGisk or get Sleek Installer");
             return;
         }
-        sessionInstall(a,apk);
-    }
-
-    void sessionInstall(App a,File apk)throws Exception{
-        PackageInstaller pi=getPackageManager().getPackageInstaller();
-        // NEVER abandon existing sessions here. A committed session
-        // waiting on the confirm dialog is NOT "active" (no forward
-        // progress), so the old "abandon non-active sessions" cleanup
-        // killed the pending install: INSTALL_FAILED_ABORTED.
-        PackageInstaller.SessionParams params=new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-        if(a.pkg!=null&&!a.pkg.isEmpty())params.setAppPackageName(a.pkg);
-        try{params.setSize(apk.length());}catch(Throwable ignored){}
-        // NEVER request silent update. v0.3.13 declared
-        // UPDATE_PACKAGES_WITHOUT_USER_ACTION for it and Play Protect
-        // flagged Hub as harmful and blocked installing/updating
-        // altogether. Permission removed; every install (Hub itself
-        // included) explicitly requires user action, so Android sends
-        // STATUS_PENDING_USER_ACTION and we launch the system confirm
-        // dialog. One tap per app, but installs actually go through.
-        if(Build.VERSION.SDK_INT>=31)try{
-            params.setRequireUserAction(
-                PackageInstaller.SessionParams.USER_ACTION_REQUIRED);
-        }catch(Throwable ignored){}
-        int sid=pi.createSession(params);
-        PackageInstaller.Session session=null;
-        try{
-            session=pi.openSession(sid);
-            try(OutputStream out=session.openWrite("apk",0,apk.length());
-                InputStream in=new FileInputStream(apk)){
-                byte[] buf=new byte[16384];int n;
+        // ShareProvider serves cache/<name>.apk; catalog downloads already
+        // land there as <pkg>.apk, file installs may live elsewhere.
+        File shared=new File(getCacheDir(),a.pkg+".apk");
+        if(!shared.getAbsolutePath().equals(apk.getAbsolutePath())){
+            try(InputStream in=new FileInputStream(apk);
+                FileOutputStream out=new FileOutputStream(shared)){
+                byte[] buf=new byte[65536];int n;
                 while((n=in.read(buf))>0)out.write(buf,0,n);
-                session.fsync(out);
+                out.flush();out.getFD().sync();
             }
-            Intent intent=new Intent(this,InstallReceiver.class);
-            intent.setAction("com.sleekhub.INSTALL_DONE");
-            intent.putExtra("pkg",a.pkg);intent.putExtra("name",a.name);
-            PendingIntent pending=PendingIntent.getBroadcast(this,sid,intent,
-                PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=31?PendingIntent.FLAG_MUTABLE:0));
-            prefs.edit().putInt("currentSessionId",sid).commit();
-            session.commit(pending.getIntentSender());
-            // Watchdog: if the confirm dialog is dismissed or the result
-            // broadcast is lost, busy would wedge forever (every later
-            // Update tap dead-ends / looks like a crash). After 4 min with
-            // no active session, clear and advance the queue.
-            final String wpkg=a.pkg;final int wsid=sid;
-            armWatchdog(wpkg,wsid,0);
-        }catch(Throwable e){
-            try{pi.abandonSession(sid);}catch(Throwable ignored){}
-            if(e instanceof Exception)throw (Exception)e;
-            throw new Exception(e);
-        }finally{
-            if(session!=null)try{session.close();}catch(Throwable ignored){}
         }
-        // busy stays true until InstallReceiver reports the result, then
-        // queue continues. For Hub itself that result can be lost with the
-        // replaced process — ReplacedReceiver + restoreQueue() cover it.
+        logInstall("handoff to Sleek Installer "+a.pkg);
+        runOnUiThread(()->{
+            try{
+                Uri u=Uri.parse("content://com.sleekhub.app.fileprovider/"+a.pkg+".apk");
+                Intent i=new Intent(Intent.ACTION_VIEW);
+                i.setDataAndType(u,"application/vnd.android.package-archive");
+                i.setPackage("com.sleekinstallerreborn.app");
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                // Installer owns the confirm + result from here; Hub can't
+                // see the outcome, so don't claim success and don't fire
+                // the rest of an Update All queue into it one by one.
+                busy=false;currentPkg=null;
+                prefs.edit().remove("currentPkg").remove("currentSince").commit();
+                if(!updateQueue.isEmpty()){
+                    toast("Finish "+a.name+" in Sleek Installer — remaining updates paused, tap Update All again after");
+                    updateQueue.clear();saveQueue();
+                }else toast("Finish "+a.name+" in Sleek Installer");
+                try{render();}catch(Throwable ignored){}
+            }catch(Throwable e){
+                busy=false;currentPkg=null;
+                prefs.edit().remove("currentPkg").remove("currentSince").commit();
+                toast("Couldn't open Sleek Installer: "+e.getMessage());
+            }
+        });
     }
 
     void armWatchdog(String wpkg,int wsid,int tries){
@@ -1038,12 +1038,30 @@ public class MainActivity extends Activity {
             runOnUiThread(()->{tab="Wear";render();
                 toast("Downloaded. Pair once below (Wireless debugging), then Install via ADB — saved "+(saved==null?"in Hub cache":saved));});
         }catch(Throwable e){runOnUiThread(()->toast("Wear download failed: "+e.getMessage()+" — check connection and retry"));}}).start();}
+    // Extra downloads (e.g. SleekViper driver module zips): SHA-checked,
+    // saved to Downloads for flashing in Magisk/SleekGisk. Never auto-flashed.
+    void downloadExtra(App a,Extra e){
+        if(busy){toast("Already working on a download");return;}
+        busy=true;toast("Downloading "+e.label+"\u2026");
+        new Thread(()->{try{
+            String fname=e.file.isEmpty()?e.url.substring(e.url.lastIndexOf('/')+1):e.file;
+            File out=new File(getCacheDir(),fname);
+            download(e.url,out);
+            if(e.sha256!=null&&!e.sha256.isEmpty()&&!sha256(out).equalsIgnoreCase(e.sha256.trim()))
+                throw new Exception("Hash mismatch \u2014 download blocked");
+            String saved=saveToDownloads(out,fname);
+            runOnUiThread(()->{busy=false;
+                toast(saved!=null?"Saved "+saved+" \u2014 flash ONE driver in Magisk/SleekGisk, then reboot"
+                    :"Downloaded to Hub cache \u2014 couldn't save to Downloads");
+                notify(a.name+" extra download",saved!=null?saved:fname);});
+        }catch(Throwable ex){runOnUiThread(()->{busy=false;
+            toast("Extra download failed: "+ex.getMessage());});}}).start();}
     String saveToDownloads(File src,String name){
         try{
             if(Build.VERSION.SDK_INT>=29){
                 ContentValues cv=new ContentValues();
                 cv.put(MediaStore.Downloads.DISPLAY_NAME,name);
-                cv.put(MediaStore.Downloads.MIME_TYPE,"application/vnd.android.package-archive");
+                cv.put(MediaStore.Downloads.MIME_TYPE,name.endsWith(".zip")?"application/zip":"application/vnd.android.package-archive");
                 Uri uri=getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,cv);
                 if(uri==null)return null;
                 OutputStream os=getContentResolver().openOutputStream(uri);
@@ -1285,7 +1303,7 @@ public class MainActivity extends Activity {
             toast("Saved");refresh(true);});
         LinearLayout cm=card();
         cm.addView(tv("Updates",16,TEXT));
-        TextView mh=tv(autoMode()?"Auto: Hub checks, downloads and installs updates itself (root install skips the confirm dialog; system installer may still ask)."
+        TextView mh=tv(autoMode()?"Auto: Hub checks, downloads and installs updates itself (root install skips the confirm dialog; Sleek Installer handoff asks)."
             :"Manual: Hub checks and tells you, but nothing downloads until you tap Update.",13,MUTED);
         mh.setPadding(0,dp(4),0,dp(10));cm.addView(mh);
         LinearLayout mrow=new LinearLayout(this);mrow.setOrientation(LinearLayout.HORIZONTAL);
@@ -1297,7 +1315,7 @@ public class MainActivity extends Activity {
         mlp.setMargins(dp(8),0,0,0);mrow.addView(aut,mlp);cm.addView(mrow);
         LinearLayout c2=card();
         c2.addView(switchRow("Root install first (skip system confirm)","rootInstall",true));
-        TextView rh=tv("On: updates install via root (pm install) — no confirm dialog, works even if the system installer is disabled/broken. Grant Hub root once in Magisk/SleekGisk. No root or denied? Hub falls back to the normal system installer. Off: system installer first, and a failed install still retries once via root.",13,MUTED);
+        TextView rh=tv("On: updates install via root (pm install) — no confirm dialog, works even if the system installer is disabled/broken. Grant Hub root once in Magisk/SleekGisk. No root or denied? Hub hands the verified APK to Sleek Installer to confirm + install (Hub holds no install permission — that permission is what Play Protect blocks). Off: Sleek Installer first.",13,MUTED);
         rh.setPadding(0,dp(2),0,dp(8));c2.addView(rh);
         c2.addView(switchRow("Auto-check on open","autocheck",true));
         c2.addView(switchRow("Notify on updates + installs","notify",true));
