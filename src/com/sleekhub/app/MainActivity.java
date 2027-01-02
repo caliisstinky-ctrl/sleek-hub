@@ -290,6 +290,10 @@ public class MainActivity extends Activity {
                     new Thread(()->{String[] err={null};
                         int r=rootInstall(a,cached,err);
                         if(r==0)finishInstall(a,true,null);
+                        else if(r==2&&err[0]!=null&&err[0].contains("VERIFICATION")
+                                &&installerPresent()){
+                            try{installApk(a,cached);}
+                            catch(Throwable e){finishInstall(a,false,err[0]);}}
                         else finishInstall(a,false,r==2?err[0]
                             :"system install failed and root is unavailable");
                     }).start();
@@ -886,30 +890,46 @@ public class MainActivity extends Activity {
     // Returns 0 = installed, 1 = root unavailable (caller falls back to
     // session), 2 = pm hard failure (err[0] set; session would fail too).
     int rootInstall(App a,File apk,String[] err){
-        // v0.5.2 verification fix: root `pm install` STILL runs the Play
-        // Protect package verifier, so a flagged app (Hub itself, seen
-        // v0.4.1 -> v0.5.1 on-device) dies with
-        // INSTALL_FAILED_VERIFICATION_FAILURE even in root mode. Same fix
-        // Sleek Installer shipped in v3.5.8: --skip-verification on the
-        // first try (Hub already SHA-256/package/version/signer-verified
-        // the download, and the user tapped Update), and if the verifier
-        // still blocks it, one retry with the verifier settings paused
-        // for that install only (saved + trap-restored, never left off).
-        int r=rootAttempt(a,apk,err,false);
+        // v0.5.4 verification fix, round 2. v0.5.2 added
+        // --skip-verification + a verifier-paused retry, but updates
+        // STILL died with INSTALL_FAILED_VERIFICATION_FAILURE on-device
+        // (Jan 2, 2027). Two things in the old command made Hub look
+        // like a flagged app installer instead of a shell install:
+        //   1. `-i com.sleekhub.app` named Hub itself as installer of
+        //      record — Play Protect has Hub flagged as a downloader,
+        //      so installs *by Hub* get verification-blocked even with
+        //      --skip-verification. Dropped: installer is now the root
+        //      shell, same as adb / Sleek Installer's working route.
+        //   2. stdin-streamed `pm install -S` — switched to staging the
+        //      verified APK in /data/local/tmp and `pm install <path>`,
+        //      exactly the route Sleek Installer uses successfully.
+        // Ladder (only a verification failure advances it):
+        //   1. --skip-verification
+        //   2. verifier settings paused for this install + skip flag
+        //   3. verifier paused, no skip flag (in case the flag itself
+        //      is what a ROM build chokes on)
+        // Hub already SHA-256/package/version/signer-verified the
+        // download and the user tapped Update. If all three are still
+        // verification-blocked, installApk hands the APK to Sleek
+        // Installer instead of dead-ending.
+        int r=rootAttempt(a,apk,err,false,true);
         if(r==2&&err[0]!=null&&err[0].contains("VERIFICATION")){
             logInstall("root verification-blocked "+a.pkg+" — retrying verifier paused");
             runOnUiThread(()->toast(a.name+" verification blocked — retrying…"));
-            r=rootAttempt(a,apk,err,true);
+            r=rootAttempt(a,apk,err,true,true);
+        }
+        if(r==2&&err[0]!=null&&err[0].contains("VERIFICATION")){
+            logInstall("root still verification-blocked "+a.pkg+" — retrying verifier paused, no skip flag");
+            r=rootAttempt(a,apk,err,true,false);
         }
         return r;
     }
-    int rootAttempt(App a,File apk,String[] err,boolean verifierOff){
-        // Stream the APK into `pm install -S <size>` over stdin. The old
-        // route cp'd out of Hub's app-private cache to /data/local/tmp —
-        // SELinux/context dependent, and a failed cp surfaced as a bogus
-        // pm failure. Stdin streaming is the adb/Wear-Installer method and
-        // needs no shared path at all. Also re-enable the system installer:
-        // a takeover that disabled it breaks session confirm dialogs.
+    int rootAttempt(App a,File apk,String[] err,boolean verifierOff,boolean skipVerification){
+        // Stage the verified APK to /data/local/tmp (root cp out of
+        // Hub's private cache) and pm install the file path. Also
+        // re-enable the system installer: a takeover that disabled it
+        // breaks session confirm dialogs.
+        String stage="/data/local/tmp/sleekhub-"+a.pkg.replaceAll("[^A-Za-z0-9._-]","_")+".apk";
         String cmd="pm enable com.google.android.packageinstaller >/dev/null 2>&1;"
             +"pm enable com.android.packageinstaller >/dev/null 2>&1;";
         if(verifierOff)cmd+="OLD1=$(settings get global package_verifier_enable);"
@@ -922,10 +942,14 @@ public class MainActivity extends Activity {
             +"trap restore_verifier EXIT;"
             +"settings put global package_verifier_enable 0;"
             +"settings put global verifier_verify_adb_installs 0;";
-        cmd+="pm install -r -d --skip-verification -i "+getPackageName()+" --user 0 -S "+apk.length();
+        cmd+="cp "+shQuote(apk.getAbsolutePath())+" "+shQuote(stage)
+            +" && chmod 644 "+shQuote(stage)
+            +" && pm install -r -d"+(skipVerification?" --skip-verification":"")
+            +" --user 0 "+shQuote(stage)+"; RC=$?; rm -f "+shQuote(stage)+"; exit $RC";
         try{
             runOnUiThread(()->toast("Installing "+a.name+" via root…"));
-            logInstall("root install "+a.pkg+" "+apk.length()+" bytes verifierOff="+verifierOff);
+            logInstall("root install "+a.pkg+" "+apk.length()+" bytes verifierOff="+verifierOff
+                +" skipVerification="+skipVerification);
             java.lang.Process pr=new ProcessBuilder("su","-c",cmd)
                 .redirectErrorStream(true).start();
             StringBuilder sb=new StringBuilder();
@@ -934,18 +958,11 @@ public class MainActivity extends Activity {
                 String line;while((line=br.readLine())!=null)sb.append(line).append('\n');
             }catch(Throwable ignored){}});
             reader.start();
-            Thread writer=new Thread(()->{try(OutputStream os=pr.getOutputStream();
-                    InputStream in=new FileInputStream(apk)){
-                byte[] buf=new byte[65536];int n;
-                while((n=in.read(buf))>0)os.write(buf,0,n);
-                os.flush();
-            }catch(Throwable ignored){}});
-            writer.start();
             // Long timeout: first run waits on the Magisk grant prompt.
             boolean done=pr.waitFor(180,java.util.concurrent.TimeUnit.SECONDS);
             if(!done){try{pr.destroyForcibly();}catch(Throwable ignored){}
                 err[0]="root install timed out";logInstall("root timeout "+a.pkg);return 1;}
-            reader.join(2000);writer.join(2000);
+            reader.join(2000);
             String out=sb.toString().trim();
             logInstall("root result "+a.pkg+": "+out);
             if(out.contains("Success"))return 0;
@@ -954,9 +971,6 @@ public class MainActivity extends Activity {
                 String code=out.substring(fi+9);
                 int end=code.indexOf(']');
                 if(end>0)code=code.substring(0,end);
-                // Real package problems: the system session would fail the
-                // same way, so report instead of double-prompting. Anything
-                // else falls back to the session installer.
                 if(code.contains("UPDATE_INCOMPATIBLE")||code.contains("VERSION_DOWNGRADE")
                         ||code.contains("INSUFFICIENT_STORAGE")||code.contains("INVALID_APK")
                         ||code.contains("VERIFICATION")||code.contains("DUPLICATE_PACKAGE")
@@ -964,7 +978,6 @@ public class MainActivity extends Activity {
                     err[0]=code;return 2;}
                 err[0]=code;return 1;
             }
-            // No pm verdict = su missing/denied: session fallback.
             err[0]=out.isEmpty()?"root unavailable":out;
             return 1;
         }catch(Throwable e){
@@ -1025,11 +1038,18 @@ public class MainActivity extends Activity {
             String[] err={null};
             int r=rootInstall(a,apk,err);
             if(r==0){finishInstall(a,true,null);return;}
-            if(r==2){finishInstall(a,false,err[0]);return;}
-            runOnUiThread(()->toast("Root unavailable — handing to Sleek Installer"));
+            if(r==2&&!(err[0]!=null&&err[0].contains("VERIFICATION"))){
+                finishInstall(a,false,err[0]);return;}
+            // Still verification-blocked after the whole root ladder (or
+            // root unavailable): hand the verified APK to Sleek Installer
+            // — its staged root route is a different install path and
+            // gets a real shot instead of a dead-end failure toast.
+            final String why=r==2?"Verification blocked — handing to Sleek Installer"
+                :"Root unavailable — handing to Sleek Installer";
+            runOnUiThread(()->toast(why));
         }
         if(!installerPresent()){
-            finishInstall(a,false,"no root and Sleek Installer isn't installed — grant Hub root in Magisk/SleekGisk or get Sleek Installer");
+            finishInstall(a,false,"install blocked and Sleek Installer isn't installed as backup \u2014 get Sleek Installer or grant Hub root in Magisk/SleekGisk");
             return;
         }
         // ShareProvider serves cache/<name>.apk; catalog downloads already
