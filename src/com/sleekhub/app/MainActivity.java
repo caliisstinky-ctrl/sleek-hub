@@ -1111,7 +1111,7 @@ public class MainActivity extends Activity {
                     if(sm!=null&&sm.isRequestPinShortcutSupported()&&launch!=null){
                         ShortcutInfo info=new ShortcutInfo.Builder(this,"pin_"+a.pkg)
                             .setShortLabel(a.name)
-                            .setIcon(android.graphics.drawable.Icon.createWithResource(this,R.mipmap.ic_launcher))
+                            .setIcon(android.graphics.drawable.Icon.createWithResource(this,bundledIcon(a)!=0?bundledIcon(a):R.mipmap.ic_launcher))
                             .setIntent(launch).build();
                         sm.requestPinShortcut(info,null);}
                 }catch(Throwable ignored){}
@@ -1886,7 +1886,27 @@ public class MainActivity extends Activity {
         if(t.contains("viper"))return "\u266A";
         if(t.contains("morphe")||t.contains("helper"))return "\u21E9";
         if(t.contains("tegrity"))return "\u2713";
+        if(t.contains("wall"))return "\u25A6";
+        if(t.contains("rc")||t.contains("drift"))return "\u25C9";
         return "\u2726";}
+    // Proper bundled icon for every catalog app (real launcher artwork),
+    // so uninstalled apps never show a letter/glyph tile.
+    int bundledIcon(App a){
+        if(a.wear)return R.drawable.ic_app_wear;
+        switch(a.pkg==null?"":a.pkg){
+            case "com.sleekmail.app":return R.drawable.ic_app_mail;
+            case "com.sleekkeyboard.app":return R.drawable.ic_app_board;
+            case "com.sleekinstallerreborn.app":return R.drawable.ic_app_installer;
+            case "com.sleekmagisk.app":return R.drawable.ic_app_gisk;
+            case "com.sleeklauncher.minimal":return R.drawable.ic_app_launcher;
+            case "com.sleekimages.app":return R.drawable.ic_app_images;
+            case "com.sleekhub.app":return R.mipmap.ic_launcher;
+            case "com.llsl.viper4android":return R.drawable.ic_app_viper;
+            case "com.sleekmorphehelper.app":return R.drawable.ic_app_morphe;
+            case "com.sleektegrity.app":return R.drawable.ic_app_tegrity;
+            case "com.rcdrifthub.app":return R.drawable.ic_app_rc;
+            case "app.wallvault":return R.drawable.ic_app_walls;
+            default:return 0;}}
     // Hub's own fox icon (top-left), never an "S" letter avatar.
     View hubIconView(int sizeDp){
         FrameLayout f=new FrameLayout(this);
@@ -1911,8 +1931,9 @@ public class MainActivity extends Activity {
             new int[]{blend(0xFF6D28D9,0xFFEC4899,(Math.abs(a.pkg.hashCode())%60)/100f),
                       blend(0xFF1E1B4B,0xFF0F766E,(Math.abs(a.name.hashCode())%60)/100f)});
         gd.setCornerRadius(dp(radiusDp));f.setBackground(gd);
-        try{if(a.wear)throw new Exception("wear glyph");
-            Drawable d=getPackageManager().getApplicationIcon(a.pkg);
+        try{int bundled=bundledIcon(a);
+            Drawable d=bundled!=0?getDrawable(bundled)
+                :getPackageManager().getApplicationIcon(a.pkg);
             ImageView iv=new ImageView(this);iv.setImageDrawable(d);
             int pad=dp(4);iv.setPadding(pad,pad,pad,pad);
             f.addView(iv,new FrameLayout.LayoutParams(

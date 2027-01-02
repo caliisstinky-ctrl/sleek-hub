@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.sleekhub.app" android:versionCode="505" android:versionName="0.5.5">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.sleekhub.app" android:versionCode="506" android:versionName="0.5.6">
  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
  <!-- Fetch manifest/APKs, notify, mDNS-find the watch for wireless-ADB install.
       NO install permission: INTERNET + REQUEST_INSTALL_PACKAGES is exactly
@@ -22,6 +22,10 @@
   <package android:name="com.sleekreborn.glow"/>
   <package android:name="com.sleekhub.app"/>
   <package android:name="com.llsl.viper4android"/>
+  <package android:name="com.sleekmorphehelper.app"/>
+  <package android:name="com.sleektegrity.app"/>
+  <package android:name="com.rcdrifthub.app"/>
+  <package android:name="app.wallvault"/>
   <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
   <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
  </queries>

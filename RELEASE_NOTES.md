@@ -1,3 +1,8 @@
+# Sleek Hub v0.5.6 — release notes
+
+- Every catalog app shows its real bundled launcher icon in Hub (Library, Updates, sheet, hero, shelf, Bento, Radar) — no glyph/letter tiles for uninstalled apps. Distinguishing badges for SleekGisk/SleekViper/Sleek Wear. Pinned shortcuts use the app's own icon. Sleek Walls added to catalog.
+- Same signer, installs over v0.5.5, settings kept, no REQUEST_INSTALL_PACKAGES. Not device-tested yet.
+
 # Sleek Hub v0.5.5 — release notes
 
 - **BBS Haunt splash:** quick true-ASCII splash on fresh/cold open
