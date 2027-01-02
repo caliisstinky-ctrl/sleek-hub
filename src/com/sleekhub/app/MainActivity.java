@@ -25,7 +25,7 @@ public class MainActivity extends Activity {
     int BG=0xFF000000, SURFACE=0xFF120A24, CARD1=0xFF1A0B26, CARD2=0xFF0D0618;
     int PINK=0xFFFF6BCE, VIOLET=0xFFA86BFF, LAV=0xFFE8B7FF, TEXT=0xFFF5F0FF, MUTED=0xFFB8ADD1;
     int[] monetCols=null; int monetPrimary=0;
-    FrameLayout rootView; ScrollView scrollView; BannerView bannerView;
+    FrameLayout rootView; ScrollView scrollView; BannerView bannerView; LinearLayout searchBoxRef;
     Handler animHandler=new Handler(Looper.getMainLooper()); int animFrame=0; boolean animRunning=false;
     // name, bg, card, accent, accent2, muted (same family as SleekGisk)
     static final String[][] THEMES={
@@ -393,7 +393,10 @@ public class MainActivity extends Activity {
         int preset=layoutPreset();
         BG=preset==2?0xFF030B1A:preset==1?0xFF04070D:0xFF050208;
         if(rootView!=null)rootView.setBackgroundColor(BG);
-        content.setPadding(dp(compact()?14:20),dp(compact()?14:18),dp(compact()?14:20),dp(112));
+        content.setPadding(dp(compact()?14:20),dp(compact()?14:18),dp(compact()?14:20),dp(132));
+        // Animated ASCII banner takeover: pause the animated background
+        // behind it so the banner displays clean (nothing competing).
+        if(bgView!=null)bgView.setVisibility(bannerTakeover()?View.GONE:View.VISIBLE);
         content.removeAllViews();dock.removeAllViews();bannerView=null;animViews.clear();
         // Navigation exactly per concept: Game Shelf floating dock,
         // Bento Library bottom text tabs (no dock), Catalog Radar tab bar.
@@ -475,8 +478,20 @@ public class MainActivity extends Activity {
             item.addView(under,ul);}
         item.setOnClickListener(v->goNav(sel));
         return item;}
+    boolean bannerTakeover(){return prefs.getBoolean("bannerOn",true)&&prefs.getBoolean("bannerAll",false);}
+    // Banner replaces whatever header/hero was in its place.
+    void homeBannerHeader(int up){
+        bannerView=new BannerView(this);
+        LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.setMargins(0,0,0,dp(12));content.addView(bannerView,blp);
+        Button all=btn(busy?"Updating\u2026":up>0?"Update All ("+up+")":"Check for updates",true);
+        all.setOnClickListener(v->{if(up>0)updateAll();else refresh(true);});
+        LinearLayout.LayoutParams alp=new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        alp.setMargins(0,0,0,dp(6));all.setLayoutParams(alp);content.addView(all);}
     void header(String title,String sub){
-        boolean showBanner=prefs.getBoolean("bannerOn",true)&&prefs.getBoolean("bannerAll",false)&&!tab.equals("Home");
+        boolean showBanner=bannerTakeover()&&!tab.equals("Home");
         if(showBanner){
             bannerView=new BannerView(this);
             LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(
@@ -608,7 +623,9 @@ public class MainActivity extends Activity {
     }
     void appRow(App a){
         LinearLayout c=card();c.setOrientation(LinearLayout.HORIZONTAL);c.setGravity(Gravity.CENTER_VERTICAL);
+        c.addView(appIcon(a,44,14));
         LinearLayout mid=new LinearLayout(this);mid.setOrientation(LinearLayout.VERTICAL);
+        mid.setPadding(dp(12),0,dp(8),0);
         mid.addView(tv(a.name,17,TEXT));
         long inst=a.wear?-2:installedCode(a.pkg);
         String state=a.wear?"Wear OS companion · latest v"+a.version+" · sends to watch":inst<0?"Not installed · v"+a.version:hasUpdate(a)?
@@ -626,7 +643,11 @@ public class MainActivity extends Activity {
         Dialog d=new Dialog(this);d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout c=new LinearLayout(this);c.setOrientation(LinearLayout.VERTICAL);
         c.setBackground(cardBg(cornerDp()+4));c.setPadding(dp(22),dp(20),dp(22),dp(20));
-        c.addView(tv(a.name,22,TEXT));
+        LinearLayout sheetHead=new LinearLayout(this);sheetHead.setOrientation(LinearLayout.HORIZONTAL);
+        sheetHead.setGravity(Gravity.CENTER_VERTICAL);
+        sheetHead.addView(appIcon(a,48,14));
+        TextView sheetName=tv(a.name,22,TEXT);sheetName.setPadding(dp(12),0,0,0);
+        sheetHead.addView(sheetName);c.addView(sheetHead);
         long inst=installedCode(a.pkg);
         TextView meta=tv((a.wear?"Wear OS companion":inst<0?"Not installed":"Installed v"+installedVersion(a.pkg))+" · Latest v"+a.version
             +(a.size.isEmpty()?"":" · "+a.size),13,MUTED);meta.setPadding(0,dp(4),0,dp(10));c.addView(meta);
@@ -1397,26 +1418,42 @@ public class MainActivity extends Activity {
             TextView t=tv(reports.trim(),13,MUTED);t.setPadding(0,dp(8),0,0);rc.addView(t);}
     }
 
+    void settingsHead(String icon,String title,String sub){
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView ic=tv(icon,16,0xFFF472B6);ic.setGravity(Gravity.CENTER);
+        GradientDrawable gd=new GradientDrawable();gd.setShape(GradientDrawable.OVAL);
+        gd.setColor(0xFF1E1238);gd.setStroke(1,0x44E8B7FF);ic.setBackground(gd);
+        row.addView(ic,new LinearLayout.LayoutParams(dp(34),dp(34)));
+        LinearLayout col=new LinearLayout(this);col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(10),0,0,0);
+        col.addView(tv(title,17,TEXT));col.addView(tv(sub,12,MUTED));
+        row.addView(col);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0,dp(18),0,dp(10));row.setLayoutParams(lp);content.addView(row);}
     void renderSettings(){
-        header("Profile","Settings, Wear, bugs + customization");
+        header("Settings","Look, updates, tools + about");
+        settingsHead("\u2699","Tools","Watch companion + report a bug");
         LinearLayout links=card();
-        links.addView(tv("Library + tools",16,TEXT));
-        Button wearB=btn("Wear — watch companion",false);
+        Button wearB=btn("\u25F7  Wear — watch companion",false);
         wearB.setOnClickListener(v->{tab="Wear";render();});
         LinearLayout.LayoutParams wlp=new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
         wlp.setMargins(0,dp(10),0,0);wearB.setLayoutParams(wlp);links.addView(wearB);
-        Button bugsB=btn("Bugs & Suggestions",false);
+        Button bugsB=btn("\u270E  Bugs & Suggestions",false);
         bugsB.setOnClickListener(v->{tab="Bugs";render();});
         LinearLayout.LayoutParams blp2=new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
         blp2.setMargins(0,dp(8),0,0);bugsB.setLayoutParams(blp2);links.addView(bugsB);
+        settingsHead("\u25D0","Look & feel","Layout, theme, animated banner + background");
         renderAppearance();
+        settingsHead("\u27F3","Updates & installs","How Hub checks, downloads + installs");
         LinearLayout c=card();
-        c.addView(tv("Update manifest URL",16,TEXT));
-        TextView hint=tv("JSON catalog Hub checks for new versions + APK links. Empty = Sleek default catalog.",13,MUTED);
+        c.addView(tv("Custom catalog URL",16,TEXT));
+        TextView hint=tv("Optional. Empty = Sleek default catalog.",13,MUTED);
         hint.setPadding(0,dp(4),0,dp(10));c.addView(hint);
-        EditText url=new EditText(this);url.setHint("https://example.com/sleek-manifest.json");
+        EditText url=new EditText(this);url.setHint("Custom catalog URL (optional)");
         url.setText(prefs.getString("manifestUrl",""));url.setTextColor(TEXT);url.setHintTextColor(MUTED);
         url.setBackground(cardBg(16));url.setPadding(dp(14),dp(12),dp(14),dp(12));
         url.setInputType(InputType.TYPE_TEXT_VARIATION_URI);url.setSingleLine(true);
@@ -1461,12 +1498,13 @@ public class MainActivity extends Activity {
                 .show();
         }catch(Throwable e){toast("No install log");}});
         c2.addView(ilog);
+        settingsHead("\u2139","About","Version + home-screen icons");
         LinearLayout c3=card();
-        c3.addView(tv("Home-screen icons",16,TEXT));
+        c3.addView(tv("\u2302  Home-screen icons",16,TEXT));
         TextView t=tv("Hub never adds icons anywhere by default — only if you tick it per install. Apps tab shows installed Sleek apps + icon state; tap an app to hide/show its drawer icon (root, reversible) or remove a Hub shortcut. Launcher-placed home icons are long-press to remove.",13,MUTED);
         t.setPadding(0,dp(6),0,0);c3.addView(t);
         LinearLayout c4=card();
-        c4.addView(tv("About",16,TEXT));
+        c4.addView(tv("\u2726  Sleek Hub",16,TEXT));
         TextView a=tv("Sleek Hub v"+installedVersion(getPackageName())+" · by Cali\nDownloads are SHA-256 checked when the manifest provides a hash.",13,MUTED);
         a.setPadding(0,dp(6),0,0);c4.addView(a);
     }
@@ -1677,6 +1715,8 @@ public class MainActivity extends Activity {
         else if(c.equals("Modules")&&isModule(a))n++;
         else if(c.equals("Tools")&&isTool(a))n++;
         else if(c.equals("Wear")&&a.wear)n++;}return n;}
+    int categoryUpdateCount(String c){int n=0;for(App a:apps)
+        if(inCategory(a,c)&&hasUpdate(a))n++;return n;}
     boolean inCategory(App a,String c){
         if(c.equals("Apps"))return true;
         if(c.equals("Modules"))return isModule(a);
@@ -1716,19 +1756,52 @@ public class MainActivity extends Activity {
         if(a.wear)sendWearUpdate(a);
         else if(actionLabel(a).equals("Open"))openApp(a);
         else showSheet(a);}
+    String appGlyph(App a){
+        if(a.wear)return "\u25F7";
+        String t=(a.name+" "+a.pkg).toLowerCase();
+        if(t.contains("mail"))return "\u2709";
+        if(t.contains("board")||t.contains("keyboard"))return "\u2328";
+        if(t.contains("installer"))return "\u2B07";
+        if(t.contains("gisk")||t.contains("magisk"))return "\u265B";
+        if(t.contains("launcher"))return "\u2302";
+        if(t.contains("image"))return "\u25A3";
+        if(t.contains("hub"))return "\u2726";
+        if(t.contains("viper"))return "\u266A";
+        if(t.contains("morphe")||t.contains("helper"))return "\u21E9";
+        if(t.contains("tegrity"))return "\u2713";
+        return "\u2726";}
+    // Hub's own fox icon (top-left), never an "S" letter avatar.
+    View hubIconView(int sizeDp){
+        FrameLayout f=new FrameLayout(this);
+        GradientDrawable gd=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[]{0xFF2A1060,0xFF160A33});gd.setCornerRadius(dp(sizeDp/3));
+        gd.setStroke(1,0x44E8B7FF);f.setBackground(gd);
+        try{ImageView iv=new ImageView(this);
+            iv.setImageDrawable(getPackageManager().getApplicationIcon(getPackageName()));
+            int pad=dp(3);iv.setPadding(pad,pad,pad,pad);
+            f.addView(iv,new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+        }catch(Exception e){TextView t=tv("\u2726",sizeDp/2,0xFFFFFFFF);
+            t.setGravity(Gravity.CENTER);f.addView(t,new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));}
+        f.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp),dp(sizeDp)));
+        f.setClickable(true);
+        f.setOnClickListener(v->{navSel="Profile";tab="Settings";render();});
+        return f;}
     View appIcon(App a,int sizeDp,int radiusDp){
         FrameLayout f=new FrameLayout(this);
         GradientDrawable gd=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
             new int[]{blend(0xFF6D28D9,0xFFEC4899,(Math.abs(a.pkg.hashCode())%60)/100f),
                       blend(0xFF1E1B4B,0xFF0F766E,(Math.abs(a.name.hashCode())%60)/100f)});
         gd.setCornerRadius(dp(radiusDp));f.setBackground(gd);
-        try{Drawable d=getPackageManager().getApplicationIcon(a.pkg);
+        try{if(a.wear)throw new Exception("wear glyph");
+            Drawable d=getPackageManager().getApplicationIcon(a.pkg);
             ImageView iv=new ImageView(this);iv.setImageDrawable(d);
             int pad=dp(4);iv.setPadding(pad,pad,pad,pad);
             f.addView(iv,new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
         }catch(Exception e){
-            TextView t=tv(a.name.isEmpty()?"S":a.name.substring(0,1),sizeDp/2,0xFFFFFFFF);
+            TextView t=tv(appGlyph(a),Math.max(11,sizeDp/2),0xFFFFFFFF);
             t.setGravity(Gravity.CENTER);
             f.addView(t,new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));}
@@ -1793,7 +1866,7 @@ public class MainActivity extends Activity {
             gd.setStroke(1,sel?(preset==2?0xFF38BDF8:0xFF22D3EE):0xFF2A3350);
             chip.setBackground(gd);
             chip.addView(tv(c,13,0xFFF5F0FF));
-            TextView cnt=tv(""+categoryCount(c),11,sel?0xFFFFFFFF:0xFF9AA3C0);
+            TextView cnt=tv(""+(updatesOnly?categoryUpdateCount(c):categoryCount(c)),11,sel?0xFFFFFFFF:0xFF9AA3C0);
             GradientDrawable cd=new GradientDrawable();cd.setCornerRadius(dp(10));
             cd.setColor(sel?0xFF2563EB:0xFF1F2A44);cnt.setBackground(cd);
             cnt.setPadding(dp(7),dp(2),dp(7),dp(2));
@@ -1864,27 +1937,19 @@ public class MainActivity extends Activity {
     // ---------- 1 · Game Shelf (default) ----------
     void renderGameShelf(){
         int up=updateCount();
+        if(bannerTakeover()){homeBannerHeader(up);renderShelfBody(up);return;}
         LinearLayout top=new LinearLayout(this);top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        FrameLayout avatar=new FrameLayout(this);
-        GradientDrawable ag=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            new int[]{0xFFEC4899,0xFF6D28D9});ag.setShape(GradientDrawable.OVAL);
-        avatar.setBackground(ag);
-        TextView at=tv("S",18,0xFFFFFFFF);at.setGravity(Gravity.CENTER);
-        avatar.addView(at,new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
-        avatar.setLayoutParams(new LinearLayout.LayoutParams(dp(46),dp(46)));
-        top.addView(avatar);
+        top.addView(hubIconView(46));
         LinearLayout greet=new LinearLayout(this);greet.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams gl=new LinearLayout.LayoutParams(0,
             ViewGroup.LayoutParams.WRAP_CONTENT,1);gl.setMargins(dp(12),0,0,0);
         greet.addView(tv(greeting(),12,0xFFB8ADD1));
         greet.addView(tv("Sleek Hub",18,0xFFF5F0FF));
         top.addView(greet,gl);
-        final LinearLayout[] searchSlot={null};
         View searchBtn=circleBtn("⌕",false,()->{
-            if(searchSlot[0]!=null)searchSlot[0].setVisibility(
-                searchSlot[0].getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);});
+            if(searchBoxRef!=null)searchBoxRef.setVisibility(
+                searchBoxRef.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);});
         top.addView(searchBtn);
         View bell=circleBtn("\uD83D\uDD14",up>0,()->refresh(true));
         LinearLayout.LayoutParams bl=(LinearLayout.LayoutParams)bell.getLayoutParams();
@@ -1928,9 +1993,11 @@ public class MainActivity extends Activity {
             ViewGroup.LayoutParams.MATCH_PARENT,dp(196));
         hp.setMargins(0,dp(16),0,0);hero.setLayoutParams(hp);
         content.addView(hero);
+        renderShelfBody(up);}
+    void renderShelfBody(int up){
         LinearLayout searchBox=new LinearLayout(this);searchBox.setOrientation(LinearLayout.VERTICAL);
-        searchBox.setVisibility(query.isEmpty()?View.GONE:View.VISIBLE);
-        searchSlot[0]=searchBox;
+        searchBox.setVisibility(query.isEmpty()&&!bannerTakeover()?View.GONE:View.VISIBLE);
+        searchBoxRef=searchBox;
         LinearLayout shelfBox=new LinearLayout(this);shelfBox.setOrientation(LinearLayout.VERTICAL);
         searchBox.addView(searchPill(()->fillShelf(shelfBox)));
         content.addView(searchBox);
@@ -2009,6 +2076,7 @@ public class MainActivity extends Activity {
     // ---------- 2 · Bento Library ----------
     void renderBento(){
         int up=updateCount();
+        if(bannerTakeover())homeBannerHeader(up);
         LinearLayout top=new LinearLayout(this);top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout greet=new LinearLayout(this);greet.setOrientation(LinearLayout.VERTICAL);
@@ -2017,22 +2085,8 @@ public class MainActivity extends Activity {
             22,0xFFF5F0FF));
         top.addView(greet,new LinearLayout.LayoutParams(0,
             ViewGroup.LayoutParams.WRAP_CONTENT,1));
-        FrameLayout avatar=new FrameLayout(this);
-        GradientDrawable ag=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            new int[]{0xFF22D3EE,0xFF6D28D9});ag.setShape(GradientDrawable.OVAL);
-        ag.setStroke(dp(2),0xFF22D3EE);avatar.setBackground(ag);
-        TextView at=tv("S",18,0xFFFFFFFF);at.setGravity(Gravity.CENTER);
-        avatar.addView(at,new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
-        View dot=new View(this);GradientDrawable dd=new GradientDrawable();
-        dd.setShape(GradientDrawable.OVAL);dd.setColor(0xFF2DD4BF);dot.setBackground(dd);
-        FrameLayout.LayoutParams dl=new FrameLayout.LayoutParams(dp(11),dp(11),
-            Gravity.BOTTOM|Gravity.RIGHT);avatar.addView(dot,dl);
-        avatar.setLayoutParams(new LinearLayout.LayoutParams(dp(48),dp(48)));
-        avatar.setClickable(true);
-        avatar.setOnClickListener(v->{navSel="Profile";tab="Settings";render();});
-        top.addView(avatar);
-        content.addView(top);
+        top.addView(hubIconView(48));
+        if(!bannerTakeover())content.addView(top);
         LinearLayout listBox=new LinearLayout(this);listBox.setOrientation(LinearLayout.VERTICAL);
         View sp=searchPill(()->fillBentoRows(listBox));
         LinearLayout.LayoutParams spl=(LinearLayout.LayoutParams)sp.getLayoutParams();
@@ -2064,7 +2118,7 @@ public class MainActivity extends Activity {
     View bentoTile(String icon,String big,String title,String sub,int accent,
                    boolean filled,Runnable onTap){
         FrameLayout f=new FrameLayout(this);
-        if(filled){AnimView aurora=new AnimView(this,0);animViews.add(aurora);
+        if(filled&&!bannerTakeover()){AnimView aurora=new AnimView(this,0);animViews.add(aurora);
             f.addView(aurora,new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));}
         LinearLayout c=new LinearLayout(this);c.setOrientation(LinearLayout.VERTICAL);
@@ -2108,17 +2162,10 @@ public class MainActivity extends Activity {
     // ---------- 3 · Catalog Radar ----------
     void renderRadar(){
         int up=updateCount();
+        if(bannerTakeover())homeBannerHeader(up);
         LinearLayout top=new LinearLayout(this);top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        FrameLayout logo=new FrameLayout(this);
-        GradientDrawable lg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            new int[]{0xFF2563EB,0xFF7C3AED});lg.setCornerRadius(dp(12));
-        logo.setBackground(lg);
-        TextView lt=tv("S",20,0xFFFFFFFF);lt.setGravity(Gravity.CENTER);
-        logo.addView(lt,new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
-        logo.setLayoutParams(new LinearLayout.LayoutParams(dp(44),dp(44)));
-        top.addView(logo);
+        top.addView(hubIconView(44));
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams tl=new LinearLayout.LayoutParams(0,
             ViewGroup.LayoutParams.WRAP_CONTENT,1);tl.setMargins(dp(12),0,0,0);
@@ -2126,15 +2173,15 @@ public class MainActivity extends Activity {
         titles.addView(tv("Sleek Hub",13,0xFF8B93B8));
         top.addView(titles,tl);
         top.addView(circleBtn("\uD83D\uDD14",up>0,()->refresh(true)));
-        content.addView(top);
+        if(!bannerTakeover())content.addView(top);
         LinearLayout listBox=new LinearLayout(this);listBox.setOrientation(LinearLayout.VERTICAL);
         View sp=searchPill(()->fillRadarRows(listBox));
         LinearLayout.LayoutParams spl=(LinearLayout.LayoutParams)sp.getLayoutParams();
         spl.setMargins(0,dp(16),0,dp(6));content.addView(sp);
-        AnimView radar=new AnimView(this,1);animViews.add(radar);
+        if(!bannerTakeover()){AnimView radar=new AnimView(this,1);animViews.add(radar);
         LinearLayout.LayoutParams rl=new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,dp(300));
-        radar.setLayoutParams(rl);content.addView(radar);
+        radar.setLayoutParams(rl);content.addView(radar);}
         TextView found=tv(up+" Update"+(up==1?"":"s"),17,0xFFF5F0FF);
         found.setGravity(Gravity.CENTER);content.addView(found);
         TextView foundSub=tv(up>0?"Found":"All up to date",13,0xFF38BDF8);
@@ -2342,7 +2389,7 @@ public class MainActivity extends Activity {
         row.addView(sw);return row;}
     void renderAppearance(){
         LinearLayout pc=card();
-        pc.addView(tv("Layout preset",16,TEXT));
+        pc.addView(tv("\u25A6  Layout preset",16,TEXT));
         TextView ph2=tv("Full dev-made layouts, not recolors. Applies live; your other settings stay.",13,MUTED);
         ph2.setPadding(0,dp(4),0,dp(8));pc.addView(ph2);
         pc.addView(chipGrid(new String[]{"Game Shelf","Bento Library","Catalog Radar"},
@@ -2364,11 +2411,8 @@ public class MainActivity extends Activity {
             new String[]{"Low","Calm","Bright"},
             Math.max(0,Math.min(2,prefs.getInt("bgIntensity",1))),
             idx->{prefs.edit().putInt("bgIntensity",idx).apply();renderKeepScroll();}));
-        pc.addView(segmented("Animation speed",
-            new String[]{"Slow","Normal","Fast"},
-            Math.max(0,Math.min(2,prefs.getInt("bannerSpeed",1))),
-            idx->{prefs.edit().putInt("bannerSpeed",idx).apply();renderKeepScroll();}));
-        pc.addView(switchRowCb("Animate banner + background","bannerAnim",true,this::renderKeepScroll));
+        TextView animHint=tv("Animation on/off + speed live with the ASCII banner below — one set of controls.",12,MUTED);
+        animHint.setPadding(0,dp(8),0,0);pc.addView(animHint);
         Button reset=btn("Reset appearance to defaults",false);
         reset.setOnClickListener(v->{
             prefs.edit().remove("layoutPreset").remove("bgAnim").remove("bgIntensity")
@@ -2380,7 +2424,7 @@ public class MainActivity extends Activity {
             ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
         rlp.setMargins(0,dp(10),0,0);reset.setLayoutParams(rlp);pc.addView(reset);
         LinearLayout c=card();
-        c.addView(tv("Appearance",16,TEXT));
+        c.addView(tv("\u25D0  Theme + cards",16,TEXT));
         TextView th=tv("Theme — Monet follows your wallpaper",13,MUTED);
         th.setPadding(0,dp(4),0,dp(6));c.addView(th);
         String[] themeNames=new String[THEMES.length];
@@ -2424,10 +2468,13 @@ public class MainActivity extends Activity {
         c.addView(switchRowCb("Compact layout","compact",false,this::renderKeepScroll));
 
         LinearLayout bc=card();
-        bc.addView(tv("Animated ASCII banner",16,TEXT));
+        bc.addView(tv(">\u2588  Animated ASCII banner",16,TEXT));
         TextView bh=tv("Omarchy-style terminal art, colored by your theme / fade / Monet.",13,MUTED);
         bh.setPadding(0,dp(4),0,dp(10));bc.addView(bh);
-        if(prefs.getBoolean("bannerOn",true)){
+        if(bannerTakeover()){
+            TextView live=tv("Banner is live at the top of every tab — it replaces the header/hero there and pauses the animated background so it displays clean. No duplicate preview here.",13,MUTED);
+            live.setPadding(0,0,0,dp(4));bc.addView(live);
+        }else if(prefs.getBoolean("bannerOn",true)){
             BannerView preview=new BannerView(this);
             bc.addView(preview,new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -2439,8 +2486,10 @@ public class MainActivity extends Activity {
         bc.addView(chipGrid(BANNERS,Math.max(0,Math.min(BANNERS.length-1,prefs.getInt("banner",0))),
             idx->{prefs.edit().putInt("banner",idx).apply();renderKeepScroll();}));
         bc.addView(switchRowCb("Show ASCII banner","bannerOn",true,this::renderKeepScroll));
-        bc.addView(switchRowCb("Animate banner","bannerAnim",true,this::renderKeepScroll));
-        bc.addView(switchRowCb("ASCII banner on other tabs","bannerAll",false,this::renderKeepScroll));
+        bc.addView(switchRowCb("Animate banner + background","bannerAnim",true,this::renderKeepScroll));
+        bc.addView(switchRowCb("Banner on every tab (replaces header/hero)","bannerAll",false,this::renderKeepScroll));
+        TextView takeoverHint=tv("On: the banner takes the header/hero spot on Home, Library, Updates + Settings, and the animated background pauses behind it.",12,MUTED);
+        takeoverHint.setPadding(0,0,0,dp(4));bc.addView(takeoverHint);
         bc.addView(segmented("ASCII banner size",new String[]{"Small","Medium","Large"},
             Math.max(0,Math.min(2,prefs.getInt("bannerSize",1))),
             idx->{prefs.edit().putInt("bannerSize",idx).apply();renderKeepScroll();}));

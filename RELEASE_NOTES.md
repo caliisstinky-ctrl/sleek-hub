@@ -1,3 +1,27 @@
+# Sleek Hub v0.5.3 — release notes
+
+- **Settings cleaned up:** grouped Tools / Look & feel / Updates &
+  installs / About with icons; duplicate Animation speed + Animate
+  toggles removed (one set, with the ASCII banner); custom catalog
+  URL moved into Updates with a plain optional hint.
+- **All app icons:** every catalog row/shelf/sheet shows an icon —
+  the real installed icon when present, a distinct bundled glyph
+  (mail/board/installer/gisk/launcher/images/hub/wear/viper/helper/
+  tegrity) when not installed. No more plain "S" tiles; Wear no
+  longer borrows Hub's icon.
+- **Top-left is Hub's fox icon** in Game Shelf / Bento / Radar
+  (tap = Settings), not an "S" on a pink circle.
+- **Animated banner takeover:** "Banner on every tab" now replaces
+  the header/hero in its place (Home greeting+hero / Bento top /
+  Radar sweep / tab titles), pauses the animated background behind
+  it, and Settings drops the duplicate preview while it's live.
+- **Updates tab counts = updates only:** category chips there count
+  updates in that category, not installed/available apps.
+- Same signer, installs over v0.5.2, settings kept, permissions
+  unchanged, still no REQUEST_INSTALL_PACKAGES. Splash screen NOT
+  in this build — 5 ASCII concepts sent for Cali's pick first
+  (fresh/cold open only when built). Not device-tested yet.
+
 # Sleek Hub v0.5.2 — release notes
 
 - **INSTALL_FAILED_VERIFICATION_FAILURE fixed.** Root `pm install` still

@@ -1,4 +1,4 @@
-# Sleek Hub v0.5.2
+# Sleek Hub v0.5.3
 
 One hub for every Sleek app: install, update (one by one or all), open, uninstall,
 version detection, and a Bugs & Suggestions tab. Poppins Regular, bottom-sheet
