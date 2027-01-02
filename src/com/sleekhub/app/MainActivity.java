@@ -222,6 +222,102 @@ public class MainActivity extends Activity {
                 }catch(Throwable ignored){}})
                 .show();
         }catch(Throwable ignored){}}
+
+    // ---- BBS Haunt splash (fresh/cold open only) ----
+    // Small true-ASCII Phantom ghost: black back, blonde spots/muzzle,
+    // Akita curled tail + Shepherd muzzle/ears. Two fake loading bars;
+    // the text above each bar cycles randomly through things Hub really
+    // loads on open (catalog, font, prefs, wallpaper colors, queue...).
+    static boolean splashShownThisProcess=false;
+    static final String[] SPLASH_GHOST={"     -                      -","     |-\\                 -/#|","     |#*#\\-            /-*##      ----","     |##++*-\\       //#+++#|    /-@@@@@\\\\","     |##++++##\\-----#+++++#|   /@@@---@##\\","      |#++##*##########*+##|  /@@@/   \\###\\","      |###*##########*#####|  @@@|     |##|","      |#*##########*######|   @*#|     |#*|","      |##########*#########\\  \\###\\   /*##/","     /####+++##*####++++##*\\   \\###---###/","     |###+++++######++++*###    \\##*###-/","     |####+++########++#####\\     -----","   //####*#@*@@@@@@@@*#######\\","  |###@@@###@@@###**@@#######*||","    \\@@@*@##@@@#*##@@####@**|","     @*@@@###@@*#@@@@###*@@@|","     \\-----#*##@@@#/--\\*@@@@|","            -------    -----"};
+    static final String[] SPLASH_GHOST_CLS={"     V                      V","     VVV                 VVKV","     VKKKVV            VVVKK      VVVV","     VKKPPVVV       VVKPPPKV    VVBBBBBVV","     VKKPPPPKKVVVVVVKPPPPPKV   VBBBVVVBKKV","      VKPPKKKKKKKKKKKKKVPKKV  VBBBV   VKKKV","      VKKKKKKKKKKKKKKKKKKKKV  BBBV     VKKV","      VKKKKKKKKKKKKKKKKKKKV   BBKV     VKKV","      VKKKKKKKKKKKKKKKKKKKKV  VKKKV   VKKKV","     VKKKKPPPKKKKKKKPPPPKKKV   VKKKVVVKKKV","     VKKKPPPPPKKKKKKPPPPKKKK    VKKKKKKVV","     VKKKKPPPKKKKKKKKPPKKKKKV     VVVVV","   VVKKKKKKBBBBBBBBBBBKKKKKKKV","  VKKKBBBKKKBBBKKKKBBBKKKKKKKKVV","    VBBBBBKKBBBKKKKBBKKKKBBKV","     BBBBBKKKBBBKBBBBKKKBBBBV","     VVVVVVKKKKBBBKVVVVKBBBBV","            VVVVVVV    VVVVV",""};
+    static final String[] SPLASH_LINES={
+        "loading catalog-cache.json","reading assets/catalog.json",
+        "loading fonts/poppins_regular.ttf","reading shared_prefs/hub.xml",
+        "applying theme + color fade","reading wallpaper colors (Monet)",
+        "checking installed Sleek apps","scanning drawer icons",
+        "restoring update queue","checking crash.log",
+        "arming ascii banner presets","warming animated background",
+        "fetching catalog.json for updates","counting updates ready",
+        "loading wear link service","reading layout preset",
+        "polishing dark glass","waking the phantom ghost"};
+    class SplashView extends View{
+        final long t0=System.currentTimeMillis();
+        final Random rnd=new Random();
+        String lineA,lineB; long nextA=0,nextB=0; boolean done=false;
+        SplashView(Context c){super(c);setClickable(true);
+            lineA=pick(null);lineB=pick(lineA);
+            setOnClickListener(v->finish());}
+        String pick(String avoid){String s;do{s=SPLASH_LINES[rnd.nextInt(SPLASH_LINES.length)];}
+            while(s.equals(avoid));return s;}
+        void finish(){if(done)return;done=true;
+            animate().alpha(0f).setDuration(220).withEndAction(()->{
+                ViewGroup parent=(ViewGroup)getParent();
+                if(parent!=null)parent.removeView(this);}).start();}
+        protected void onDraw(Canvas cv){super.onDraw(cv);
+            int W=getWidth(),H=getHeight();if(W<=0||H<=0)return;
+            long now=System.currentTimeMillis();long el=now-t0;
+            if(el>1750){finish();return;}
+            if(now>=nextA){lineA=pick(lineB);nextA=now+240+rnd.nextInt(220);}
+            if(now>=nextB){lineB=pick(lineA);nextB=now+300+rnd.nextInt(260);}
+            Paint pt=new Paint(Paint.ANTI_ALIAS_FLAG);pt.setTypeface(Typeface.MONOSPACE);
+            cv.drawColor(0xFF03020A);
+            float m=dp(22);RectF win=new RectF(m,dp(54),W-m,H-dp(54));
+            Paint fill=new Paint(Paint.ANTI_ALIAS_FLAG);fill.setColor(0xFF07040F);
+            cv.drawRoundRect(win,dp(26),dp(26),fill);
+            Paint stroke=new Paint(Paint.ANTI_ALIAS_FLAG);stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeWidth(dp(1));stroke.setColor(alpha(VIOLET,0xAA));
+            cv.drawRoundRect(win,dp(26),dp(26),stroke);
+            float x=win.left+dp(22);float y=win.top+dp(40);
+            pt.setTextSize(dp(13));
+            pt.setColor(0xFF78F0D2);cv.drawText("+--------------------------------+",x,y,pt);y+=dp(24);
+            pt.setColor(TEXT);cv.drawText("|  S L E E K   H U B   B B S     |",x,y,pt);y+=dp(24);
+            pt.setColor(0xFF78F0D2);
+            String carrier="|  CONNECT 14400 "+new String[]{".  ",".. ","...","   "}[(int)(el/280)%4]+" CARRIER OK  |";
+            cv.drawText(carrier,x,y,pt);y+=dp(24);
+            cv.drawText("+--------------------------------+",x,y,pt);y+=dp(18);
+            // ghost (smaller): bob + blink, black fur / blonde spots
+            int cols=44,rows=SPLASH_GHOST.length;
+            float gw=W-2*m-dp(70);float cellW=gw/cols;float cellH=cellW*1.72f;
+            float gx=(W-gw)/2;float gy=y+dp(8)+(float)Math.sin(el/260.0)*dp(5);
+            boolean blink=(el%2400)>2180;
+            pt.setTextSize(cellH*0.92f);
+            for(int r=0;r<rows;r++){String line=SPLASH_GHOST[r];
+                String cls=r<SPLASH_GHOST_CLS.length?SPLASH_GHOST_CLS[r]:"";
+                for(int cix=0;cix<line.length();cix++){char ch=line.charAt(cix);
+                    if(ch==' ')continue;
+                    char k=cix<cls.length()?cls.charAt(cix):'K';
+                    if(blink&&k=='P'&&r>=8&&r<=10)ch='-';
+                    pt.setColor(k=='B'?0xFFE8C07A:k=='P'?0xFFFF8CCD:
+                        k=='V'?alpha(VIOLET,0xDD):0xFF62587C);
+                    cv.drawText(String.valueOf(ch),gx+cix*cellW,gy+(r+0.85f)*cellH,pt);}}
+            float sy=gy+rows*cellH+dp(16);
+            pt.setTextSize(dp(13));pt.setColor(0xFF7A6EAA);
+            cv.drawText("~   ~   ~   ~   ~",W/2f-dp(62),sy,pt);
+            // two fake bars, random real-loading text above each
+            float by=Math.max(sy+dp(46),win.bottom-dp(150));
+            drawBar(cv,pt,x,by,lineA,Math.min(1f,el/1250f),0xFFFF6BCE,el);
+            drawBar(cv,pt,x,by+dp(64),lineB,Math.min(1f,el/1600f),VIOLET,el+400);
+            pt.setTextSize(dp(11));pt.setColor(MUTED);
+            cv.drawText("tap to skip",W/2f-dp(30),win.bottom-dp(18),pt);
+            postInvalidateDelayed(50);}
+        void drawBar(Canvas cv,Paint pt,float x,float y,String line,float prog,int col,long el){
+            pt.setTextSize(dp(13));pt.setColor(0xFFE8C07A);
+            cv.drawText("> "+line+((el/420)%2==0?"_":""),x,y,pt);
+            int cells=26;int filled=Math.round(prog*cells);
+            StringBuilder sb=new StringBuilder("[");
+            for(int i=0;i<cells;i++)sb.append(i<filled?'=':(i==filled&&prog<1f?'>':'-'));
+            sb.append("] ").append(Math.round(prog*100)).append('%');
+            pt.setColor(col);cv.drawText(sb.toString(),x,y+dp(26),pt);}}
+    void showSplashIfFresh(Bundle b){
+        if(splashShownThisProcess||b!=null)return;
+        splashShownThisProcess=true;
+        if(!prefs.getBoolean("splash",true))return;
+        try{SplashView sv=new SplashView(this);
+            rootView.addView(sv,new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+        }catch(Throwable ignored){}}
+
     @Override protected void onCreate(Bundle b){super.onCreate(b);
         prefs=getSharedPreferences("hub",MODE_PRIVATE);
         try{long vc=installedCode(getPackageName());
@@ -255,6 +351,7 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams dlp=new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT,Gravity.BOTTOM);
         dlp.setMargins(dp(16),0,dp(16),dp(16));root.addView(dock,dlp);
         setContentView(root);
+        showSplashIfFresh(b);
         resultReceiver=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){
           try{
             String pkg=i.getStringExtra("pkg");
@@ -2438,7 +2535,7 @@ public class MainActivity extends Activity {
             prefs.edit().remove("layoutPreset").remove("bgAnim").remove("bgIntensity")
                 .remove("bannerSpeed").remove("bannerAnim").remove("theme").remove("fade")
                 .remove("corners").remove("cardStyle").remove("compact")
-                .remove("banner").remove("bannerOn").remove("bannerAll").remove("bannerSize").apply();
+                .remove("banner").remove("bannerOn").remove("bannerAll").remove("bannerSize").remove("splash").apply();
             applyTheme();navSel="Home";tab="Home";toast("Appearance reset — Game Shelf default");render();});
         LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -2506,6 +2603,9 @@ public class MainActivity extends Activity {
         bc.addView(chipGrid(BANNERS,Math.max(0,Math.min(BANNERS.length-1,prefs.getInt("banner",0))),
             idx->{prefs.edit().putInt("banner",idx).apply();renderKeepScroll();}));
         bc.addView(switchRowCb("Show ASCII banner","bannerOn",true,this::renderKeepScroll));
+        bc.addView(switchRow("BBS Haunt splash on fresh open","splash",true));
+        TextView splashHint=tv("Quick ASCII Phantom-ghost splash with random loading lines. Fresh/cold open only \u2014 never when you tab out and back in. Tap it to skip.",12,MUTED);
+        splashHint.setPadding(0,0,0,dp(4));bc.addView(splashHint);
         bc.addView(switchRowCb("Animate banner + background","bannerAnim",true,this::renderKeepScroll));
         bc.addView(switchRowCb("Banner on every tab (replaces header/hero)","bannerAll",false,this::renderKeepScroll));
         TextView takeoverHint=tv("On: the banner takes the header/hero spot on Home, Library, Updates + Settings, and the animated background pauses behind it.",12,MUTED);

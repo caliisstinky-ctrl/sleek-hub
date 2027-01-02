@@ -1,3 +1,19 @@
+# Sleek Hub v0.5.5 — release notes
+
+- **BBS Haunt splash:** quick true-ASCII splash on fresh/cold open
+  only — never when you tab out and back in. Polished BBS window
+  (`CONNECT 14400 .. CARRIER OK`), smaller Phantom ghost in his own
+  colors: black back, blonde spots + muzzle, Akita curled tail,
+  Shepherd ears/muzzle, pink eyes, floating bob + blink.
+- Two fake loading bars; the text above each bar changes randomly
+  from a premade list of things Hub really loads on open
+  (catalog-cache.json, assets/catalog.json, Poppins font, prefs,
+  wallpaper colors, installed-app scan, update queue, crash.log...).
+  Tap the splash to skip; toggle in Settings > Look & feel
+  ("BBS Haunt splash on fresh open", on by default).
+- Same signer, installs over v0.5.4, settings kept, permissions
+  unchanged, still no REQUEST_INSTALL_PACKAGES. Not device-tested yet.
+
 # Sleek Hub v0.5.4 — release notes
 
 - **Update verification failure fixed, round 2.** v0.5.2's
