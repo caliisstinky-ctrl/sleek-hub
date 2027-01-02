@@ -162,6 +162,29 @@ public class MainActivity extends Activity {
     boolean hasUpdate(App a){if(a.wear)return false;long i=installedCode(a.pkg);return i>=0&&a.code>i;}
     App wearApp(){for(App a:apps)if(a.wear)return a;return null;}
     App selfApp(){for(App a:apps)if(!a.wear&&a.pkg.equals(getPackageName()))return a;return null;}
+    // Wear OS send state: once this exact Sleek Wear version has been sent
+    // AND a watch is connected, every Send button becomes greyed "Sent".
+    // A newer catalog version (or a disconnected watch) re-enables Send.
+    boolean wearConnected=false; long lastWearCheck=0;
+    boolean wearSent(App a){return a!=null&&a.wear&&wearConnected
+        &&prefs.getLong("wearSentCode",-1)==a.code
+        &&prefs.getString("wearSentVersion","").equals(a.version);}
+    void markWearSent(App a){if(a==null)return;
+        prefs.edit().putLong("wearSentCode",a.code)
+            .putString("wearSentVersion",a.version)
+            .putLong("wearSentAt",System.currentTimeMillis()).apply();
+        wearConnected=true;render();}
+    void checkWearConn(){
+        long now=System.currentTimeMillis();
+        if(now-lastWearCheck<10000)return;lastWearCheck=now;
+        WearLink.nodes(this,m->{wearStatus=m;
+            boolean c=!m.startsWith("No watch")&&!m.startsWith("Wear link");
+            if(c!=wearConnected){wearConnected=c;
+                if(!tab.equals("Wear"))render();}});}
+    void greyOut(Button b){b.setEnabled(false);b.setClickable(false);
+        b.setTextColor(0xFF8B93B8);b.setAlpha(0.55f);
+        GradientDrawable gd=new GradientDrawable();gd.setCornerRadius(dp(20));
+        gd.setColor(0xFF23202E);gd.setStroke(1,0xFF3A3648);b.setBackground(gd);}
     int updateCount(){int n=0;for(App a:apps)if(hasUpdate(a))n++;return n;}
 
     // Auto-send crash log to Muse: POST stack + Hub/Android version to
@@ -517,17 +540,21 @@ public class MainActivity extends Activity {
             dock.addView(navItem("\u2302","Home","Home"),navLp());
             dock.addView(navItem("\u27F3","Updates","Updates"),navLp());
             dock.addView(navItem("\u25A4","Library","Library"),navLp());
+            dock.addView(navItem("\u25F7","Wear OS","Wear"),navLp());
             dock.addView(navItem("\u25CB","Profile","Profile"),navLp());
         }else if(preset==1){
             dock.addView(navItem(null,"Home","Home"),navLp());
             dock.addView(navItem(null,"Updates","Updates"),navLp());
             dock.addView(navItem(null,"Library","Library"),navLp());
+            dock.addView(navItem(null,"Wear OS","Wear"),navLp());
         }else{
             dock.addView(navItem("\u25A6","Catalog","Home"),navLp());
             dock.addView(navItem("◎","Radar","Radar"),navLp());
             dock.addView(navItem("\u25A4","Library","Library"),navLp());
+            dock.addView(navItem("\u25F7","Wear OS","Wear"),navLp());
             dock.addView(navItem("\u25CB","Profile","Profile"),navLp());
         }
+        checkWearConn();
         if(tab.equals("Home"))renderHome();
         else if(tab.equals("Apps"))renderApps();
         else if(tab.equals("Wear"))renderWear();
@@ -542,10 +569,11 @@ public class MainActivity extends Activity {
         else if(sel.equals("Updates")){tab="Apps";updatesOnly=true;}
         else if(sel.equals("Library")){tab="Apps";updatesOnly=false;}
         else if(sel.equals("Radar")){tab="Home";refresh(true);}
+        else if(sel.equals("Wear")){tab="Wear";}
         else if(sel.equals("Profile")){tab="Settings";}
         render();}
     View navItem(String icon,String label,String sel){
-        int preset=layoutPreset();boolean selected=sel.equals(navSel)
+        int preset=layoutPreset();boolean selected=sel.equals(navSel)||(sel.equals("Wear")&&tab.equals("Wear"))
             ||(sel.equals("Home")&&tab.equals("Home")&&!navSel.equals("Radar"));
         LinearLayout item=new LinearLayout(this);item.setOrientation(LinearLayout.VERTICAL);
         item.setGravity(Gravity.CENTER);item.setPadding(dp(4),dp(7),dp(4),dp(7));
@@ -729,13 +757,14 @@ public class MainActivity extends Activity {
         mid.setPadding(dp(12),0,dp(8),0);
         mid.addView(tv(a.name,17,TEXT));
         long inst=a.wear?-2:installedCode(a.pkg);
-        String state=a.wear?"Wear OS companion · latest v"+a.version+" · sends to watch":inst<0?"Not installed · v"+a.version:hasUpdate(a)?
+        String state=a.wear?(wearSent(a)?"Wear OS companion · v"+a.version+" · sent to connected watch":"Wear OS companion · latest v"+a.version+" · sends to watch"):inst<0?"Not installed · v"+a.version:hasUpdate(a)?
             "v"+installedVersion(a.pkg)+" → v"+a.version+" available":"v"+installedVersion(a.pkg)+" · up to date";
         mid.addView(tv(state+(inst>=0?" · "+iconState(a):""),13,hasUpdate(a)?PINK:MUTED));
         c.addView(mid,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
-        String label=a.wear?"Send":inst<0?"Get":hasUpdate(a)?"Update":"Open";
-        Button b=btn(label,!label.equals("Open"));
-        b.setOnClickListener(v->{if(a.wear)sendWearUpdate(a);else if(label.equals("Open"))openApp(a);else showSheet(a);});
+        String label=a.wear?(wearSent(a)?"Sent":"Send"):inst<0?"Get":hasUpdate(a)?"Update":"Open";
+        Button b=btn(label,!label.equals("Open")&&!label.equals("Sent"));
+        if(label.equals("Sent"))greyOut(b);
+        else b.setOnClickListener(v->{if(a.wear)sendWearUpdate(a);else if(label.equals("Open"))openApp(a);else showSheet(a);});
         c.addView(b);
         c.setOnClickListener(v->showSheet(a));
     }
@@ -772,9 +801,10 @@ public class MainActivity extends Activity {
             }
         }
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
-        String label=a.wear?"Send to watch":inst<0?"Get":hasUpdate(a)?"Update":"Reinstall";
-        Button main=btn(label,true);
-        main.setOnClickListener(v->{d.dismiss();if(a.wear)sendWearUpdate(a);else install(a,iconBox.isChecked());});
+        String label=a.wear?(wearSent(a)?"Sent \u2713":"Send to watch"):inst<0?"Get":hasUpdate(a)?"Update":"Reinstall";
+        Button main=btn(label,!label.startsWith("Sent"));
+        if(label.startsWith("Sent"))greyOut(main);
+        else main.setOnClickListener(v->{d.dismiss();if(a.wear)sendWearUpdate(a);else install(a,iconBox.isChecked());});
         row.addView(main,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
         if(inst>=0){Button open=btn("Open",false);open.setOnClickListener(v->{d.dismiss();openApp(a);});
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1);
@@ -1250,8 +1280,9 @@ public class MainActivity extends Activity {
         TextView wt=tv(w==null?"Sleek Wear: not in catalog yet":
             "Sleek Wear v"+w.version+" · watch companion — check/update apps, transfer files, install APKs from your wrist",13,MUTED);
         wt.setPadding(0,dp(12),0,dp(10));c.addView(wt);
-        Button send=btn("Install / update on watch",true);
-        send.setOnClickListener(v->{if(w!=null)sendWearUpdate(w);else toast("No Wear entry in catalog");});
+        Button send=btn(wearSent(w)?"Sent \u2713":"Install / update on watch",!wearSent(w));
+        if(wearSent(w))greyOut(send);
+        else send.setOnClickListener(v->{if(w!=null)sendWearUpdate(w);else toast("No Wear entry in catalog");});
         c.addView(send);
         Button all=btn(busy?"Updating\u2026":"Update All ("+updateCount()+" ready)",false);
         all.setOnClickListener(v->updateAll());
@@ -1279,7 +1310,7 @@ public class MainActivity extends Activity {
             if(!host.isEmpty()&&port>0){
                 boolean ok=WearAdb.install(this,host,port,out,
                     m->runOnUiThread(()->toast(m)));
-                if(ok){runOnUiThread(()->notify("Sleek Wear","Installed on watch ✓"));return;}
+                if(ok){runOnUiThread(()->{notify("Sleek Wear","Installed on watch ✓");markWearSent(w);});return;}
             }
             runOnUiThread(()->{tab="Wear";render();
                 toast("Downloaded. Pair once below (Wireless debugging), then Install via ADB — saved "+(saved==null?"in Hub cache":saved));});
@@ -1325,10 +1356,13 @@ public class MainActivity extends Activity {
         }catch(Throwable e){return null;}}
     String wearStatus="Checking watch…";
     void renderWear(){
-        header("Wear","Watch companion, files + installs");
+        header("Wear OS","Watch companion, files + installs — everything Wear in one tab");
         LinearLayout c=card();c.addView(tv("Connected watch",16,TEXT));
         TextView st=tv(wearStatus,13,MUTED);st.setPadding(0,dp(6),0,dp(10));c.addView(st);
-        WearLink.nodes(this,m->{wearStatus=m;if(tab.equals("Wear"))st.setText(m);});
+        WearLink.nodes(this,m->{wearStatus=m;
+            boolean conn=!m.startsWith("No watch")&&!m.startsWith("Wear link");
+            if(conn!=wearConnected){wearConnected=conn;render();return;}
+            if(tab.equals("Wear"))st.setText(m);});
         Button ping=btn("Ping watch",false);
         ping.setOnClickListener(v->WearLink.message(this,"/sleek/note","Hub says hi 👋",m->toast(m)));
         c.addView(ping);
@@ -1336,9 +1370,34 @@ public class MainActivity extends Activity {
         LinearLayout c2=card();c2.addView(tv("Sleek Wear companion",16,TEXT));
         TextView wt=tv(w==null?"Not in catalog":"Latest v"+w.version+" · "+w.changelog,13,MUTED);
         wt.setPadding(0,dp(6),0,dp(10));c2.addView(wt);
-        Button send=btn("Install / update on watch",true);
-        send.setOnClickListener(v->{if(w!=null)sendWearUpdate(w);else toast("No Wear entry in catalog");});
-        c2.addView(send);
+        Button send=btn(wearSent(w)?"Sent \u2713":"Install / update on watch",!wearSent(w));
+        if(wearSent(w)){greyOut(send);
+            TextView sentNote=tv("Sleek Wear v"+w.version+" sent and watch connected. A newer version will re-enable Send.",13,MUTED);
+            sentNote.setPadding(0,dp(8),0,0);c2.addView(send);c2.addView(sentNote);
+            Button again=btn("Send again anyway",false);
+            again.setOnClickListener(v->sendWearUpdate(w));
+            LinearLayout.LayoutParams alp2=new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+            alp2.setMargins(0,dp(8),0,0);again.setLayoutParams(alp2);c2.addView(again);}
+        else{send.setOnClickListener(v->{if(w!=null)sendWearUpdate(w);else toast("No Wear entry in catalog");});
+            c2.addView(send);}
+        // Every Wear OS catalog app, right in this tab.
+        LinearLayout cw=card();cw.addView(tv("Wear OS apps",16,TEXT));
+        boolean anyWear=false;
+        for(App a:apps)if(a.wear){anyWear=true;
+            LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,dp(10),0,0);
+            row.addView(appIcon(a,40,12));
+            LinearLayout mid=new LinearLayout(this);mid.setOrientation(LinearLayout.VERTICAL);
+            mid.setPadding(dp(12),0,dp(8),0);
+            mid.addView(tv(a.name,15,TEXT));
+            mid.addView(tv(wearSent(a)?"v"+a.version+" · sent to connected watch":"v"+a.version+" · Wear OS",13,MUTED));
+            row.addView(mid,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
+            Button sb=btn(wearSent(a)?"Sent":"Send",!wearSent(a));
+            if(wearSent(a))greyOut(sb);else sb.setOnClickListener(v->sendWearUpdate(a));
+            row.addView(sb);cw.addView(row);}
+        if(!anyWear){TextView e=tv("No Wear OS apps in catalog yet",13,MUTED);
+            e.setPadding(0,dp(6),0,0);cw.addView(e);}
         renderWearAdbCard(w);
         LinearLayout c3=card();c3.addView(tv("Transfer + install",16,TEXT));
         TextView hint=tv("Send any file to the watch, or pick an APK and the watch will prompt to install it. Files from the watch land in Hub's received folder below.",13,MUTED);
@@ -1449,7 +1508,8 @@ public class MainActivity extends Activity {
             new Thread(()->{boolean ok=WearAdb.install(this,h,cp,apk,
                     m->runOnUiThread(()->status.setText(m)));
                 runOnUiThread(()->{if(ok){notify("Sleek Wear","Installed on watch ✓");
-                    prefs.edit().putString("adbStatus","Installed on watch ✓").apply();}});
+                    prefs.edit().putString("adbStatus","Installed on watch ✓").apply();
+                    markWearSent(w);}});
             }).start();});
         for(Button b:new Button[]{find,test,pair,inst}){
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(
@@ -1860,17 +1920,17 @@ public class MainActivity extends Activity {
             out.add(a);}
         return out;}
     String appState(App a){
-        if(a.wear)return "v"+a.version+" · Wear OS";
+        if(a.wear)return wearSent(a)?"v"+a.version+" · Sent to watch":"v"+a.version+" · Wear OS";
         long inst=installedCode(a.pkg);
         if(inst<0)return "v"+a.version+" · Not installed";
         if(hasUpdate(a))return "v"+a.version+" · Update ready";
         return "v"+installedVersion(a.pkg)+" · Up to date";}
     String actionLabel(App a){
-        if(a.wear)return "Send";
+        if(a.wear)return wearSent(a)?"Sent":"Send";
         if(installedCode(a.pkg)<0)return "Get";
         return hasUpdate(a)?"Update":"Open";}
     void appAction(App a){
-        if(a.wear)sendWearUpdate(a);
+        if(a.wear){if(wearSent(a))toast("Already sent to your connected watch");else sendWearUpdate(a);}
         else if(actionLabel(a).equals("Open"))openApp(a);
         else showSheet(a);}
     String appGlyph(App a){
@@ -2059,12 +2119,14 @@ public class MainActivity extends Activity {
             gd.setStroke(1,0xFF2A3350);row.addView(p);
             p.setClickable(true);p.setOnClickListener(v->showSheet(a));
         }else{
-            TextView p=preset==2
-                ?pill(label,0xFF1D4ED8,0xFF2563EB,0xFFFFFFFF)
+            boolean sent=label.equals("Sent");
+            TextView p=sent?pill(label,0xFF23202E,0xFF23202E,0xFF8B93B8)
+                :preset==2?pill(label,0xFF1D4ED8,0xFF2563EB,0xFFFFFFFF)
                 :preset==3?pill(label,0xFFA21CAF,0xFFEC4899,0xFFFFFFFF)
                 :pill(label,0xFF0B2530,0xFF0B2530,0xFF67E8F9);
-            if(preset==1)((GradientDrawable)p.getBackground()).setStroke(1,0xFF155E75);
-            p.setClickable(true);p.setOnClickListener(v->appAction(a));
+            if(preset==1||sent)((GradientDrawable)p.getBackground()).setStroke(1,sent?0xFF3A3648:0xFF155E75);
+            if(sent)p.setAlpha(0.55f);
+            else{p.setClickable(true);p.setOnClickListener(v->appAction(a));}
             row.addView(p);}
         row.setClickable(true);row.setOnClickListener(v->showSheet(a));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(
@@ -2197,9 +2259,12 @@ public class MainActivity extends Activity {
             LinearLayout btnRow=new LinearLayout(this);btnRow.setOrientation(LinearLayout.HORIZONTAL);
             btnRow.setGravity(Gravity.RIGHT);btnRow.setPadding(0,dp(6),0,0);
             String label=actionLabel(a);
-            TextView p=pill(label.equals("Open")?"Open":label,0xFFA21CAF,0xFFEC4899,0xFFFFFFFF);
-            p.setTextSize(11);p.setClickable(true);
-            p.setOnClickListener(v->appAction(a));
+            boolean sent=label.equals("Sent");
+            TextView p=sent?pill(label,0xFF23202E,0xFF23202E,0xFF8B93B8)
+                :pill(label.equals("Open")?"Open":label,0xFFA21CAF,0xFFEC4899,0xFFFFFFFF);
+            p.setTextSize(11);
+            if(sent)p.setAlpha(0.55f);
+            else{p.setClickable(true);p.setOnClickListener(v->appAction(a));}
             btnRow.addView(p);info.addView(btnRow);
             card.addView(info);
             card.setClickable(true);card.setOnClickListener(v->showSheet(a));

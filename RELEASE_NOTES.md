@@ -1,3 +1,17 @@
+# Sleek Hub v0.5.8 — release notes
+
+- **Wear OS tab:** dedicated tab in the dock on every layout preset
+  (Game Shelf / Bento / Radar) — connected watch, ping, Sleek Wear
+  companion, every Wear OS catalog app, wireless-ADB install, file/APK
+  transfer, and files received from the watch, all in one place.
+- **Send → Sent:** once Sleek Wear has been sent/installed and a watch
+  is connected, every Send button (Library row, app sheet, shelf,
+  Hub + Wear updates, Wear OS tab) becomes greyed-out "Sent". A newer
+  catalog version or a disconnected watch re-enables Send; "Send again
+  anyway" lives in the Wear OS tab.
+- Same signer, installs over v0.5.7/v0.5.6, settings kept, no
+  REQUEST_INSTALL_PACKAGES. Not device-tested yet.
+
 # Sleek Hub v0.5.6 — release notes
 
 - Every catalog app shows its real bundled launcher icon in Hub (Library, Updates, sheet, hero, shelf, Bento, Radar) — no glyph/letter tiles for uninstalled apps. Distinguishing badges for SleekGisk/SleekViper/Sleek Wear. Pinned shortcuts use the app's own icon. Sleek Walls added to catalog.
