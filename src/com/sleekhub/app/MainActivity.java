@@ -106,7 +106,7 @@ public class MainActivity extends Activity {
     java.util.List<View> animViews=new ArrayList<>(); View bgView;
     int layoutPreset(){return Math.max(0,Math.min(2,prefs.getInt("layoutPreset",0)));} // 0 Game Shelf (default pick), 1 Bento Library, 2 Catalog Radar
     boolean busy=false;
-    static final String DEFAULT_MANIFEST="https://example.com/hub/catalog.json";
+    static final String DEFAULT_MANIFEST="https://murder.pics/hub/catalog.json";
     String manifestUrl(){String u=prefs.getString("manifestUrl","").trim();return u.isEmpty()?DEFAULT_MANIFEST:u;}
     BroadcastReceiver resultReceiver;
     ArrayDeque<App> updateQueue=new ArrayDeque<>();
@@ -181,7 +181,7 @@ public class MainActivity extends Activity {
                 +Build.MANUFACTURER+" "+Build.MODEL+"\n"+log;
             new Thread(()->{try{
                 HttpURLConnection c=(HttpURLConnection)new URL(
-                    "https://example.com/hub/api/crash").openConnection();
+                    "https://murder.pics/hub/api/crash").openConnection();
                 c.setRequestMethod("POST");c.setDoOutput(true);
                 c.setConnectTimeout(10000);c.setReadTimeout(15000);
                 c.setRequestProperty("Content-Type","text/plain; charset=utf-8");
@@ -865,6 +865,24 @@ public class MainActivity extends Activity {
     // Returns 0 = installed, 1 = root unavailable (caller falls back to
     // session), 2 = pm hard failure (err[0] set; session would fail too).
     int rootInstall(App a,File apk,String[] err){
+        // v0.5.2 verification fix: root `pm install` STILL runs the Play
+        // Protect package verifier, so a flagged app (Hub itself, seen
+        // v0.4.1 -> v0.5.1 on-device) dies with
+        // INSTALL_FAILED_VERIFICATION_FAILURE even in root mode. Same fix
+        // Sleek Installer shipped in v3.5.8: --skip-verification on the
+        // first try (Hub already SHA-256/package/version/signer-verified
+        // the download, and the user tapped Update), and if the verifier
+        // still blocks it, one retry with the verifier settings paused
+        // for that install only (saved + trap-restored, never left off).
+        int r=rootAttempt(a,apk,err,false);
+        if(r==2&&err[0]!=null&&err[0].contains("VERIFICATION")){
+            logInstall("root verification-blocked "+a.pkg+" — retrying verifier paused");
+            runOnUiThread(()->toast(a.name+" verification blocked — retrying…"));
+            r=rootAttempt(a,apk,err,true);
+        }
+        return r;
+    }
+    int rootAttempt(App a,File apk,String[] err,boolean verifierOff){
         // Stream the APK into `pm install -S <size>` over stdin. The old
         // route cp'd out of Hub's app-private cache to /data/local/tmp —
         // SELinux/context dependent, and a failed cp surfaced as a bogus
@@ -872,11 +890,21 @@ public class MainActivity extends Activity {
         // needs no shared path at all. Also re-enable the system installer:
         // a takeover that disabled it breaks session confirm dialogs.
         String cmd="pm enable com.google.android.packageinstaller >/dev/null 2>&1;"
-            +"pm enable com.android.packageinstaller >/dev/null 2>&1;"
-            +"pm install -r -d -i "+getPackageName()+" --user 0 -S "+apk.length();
+            +"pm enable com.android.packageinstaller >/dev/null 2>&1;";
+        if(verifierOff)cmd+="OLD1=$(settings get global package_verifier_enable);"
+            +"OLD2=$(settings get global verifier_verify_adb_installs);"
+            +"restore_verifier(){ "
+            +"if [ \"$OLD1\" = null ] || [ -z \"$OLD1\" ]; then settings delete global package_verifier_enable >/dev/null 2>&1; "
+            +"else settings put global package_verifier_enable \"$OLD1\" >/dev/null 2>&1; fi; "
+            +"if [ \"$OLD2\" = null ] || [ -z \"$OLD2\" ]; then settings delete global verifier_verify_adb_installs >/dev/null 2>&1; "
+            +"else settings put global verifier_verify_adb_installs \"$OLD2\" >/dev/null 2>&1; fi; };"
+            +"trap restore_verifier EXIT;"
+            +"settings put global package_verifier_enable 0;"
+            +"settings put global verifier_verify_adb_installs 0;";
+        cmd+="pm install -r -d --skip-verification -i "+getPackageName()+" --user 0 -S "+apk.length();
         try{
             runOnUiThread(()->toast("Installing "+a.name+" via root…"));
-            logInstall("root install "+a.pkg+" "+apk.length()+" bytes");
+            logInstall("root install "+a.pkg+" "+apk.length()+" bytes verifierOff="+verifierOff);
             java.lang.Process pr=new ProcessBuilder("su","-c",cmd)
                 .redirectErrorStream(true).start();
             StringBuilder sb=new StringBuilder();

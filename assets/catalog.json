@@ -7,7 +7,7 @@
    "code": 515,
    "desc": "Clean Gmail-style mail, Bad Apple ASCII banners",
    "changelog": "v0.5.15: permission trim, allowBackup off, adaptive/themed icon fix",
-   "apkUrl": "https://example.com/hub/apks/sleek-mail-v0.5.15.apk",
+   "apkUrl": "https://murder.pics/hub/apks/sleek-mail-v0.5.15.apk",
    "sha256": "8bc54f1b07177ce6972e36eef82160544453c8ed808e351939c5d47c5b8291f4",
    "size": "325 KB"
   },
@@ -18,7 +18,7 @@
    "code": 35,
    "desc": "Gboard-clean keyboard, Sleek violet",
    "changelog": "v0.18.9: deep perf pass, faster correction, no per-keystroke IPC",
-   "apkUrl": "https://example.com/hub/apks/sleekboard-v0.18.9.apk",
+   "apkUrl": "https://murder.pics/hub/apks/sleekboard-v0.18.9.apk",
    "sha256": "1213074c902dce4101cc38c1e5ba16c2a5e607b077402f53183a5aff804b3522",
    "size": "313 KB"
   },
@@ -29,7 +29,7 @@
    "code": 356,
    "desc": "APK/split installer + ROM-zip updates",
    "changelog": "v3.5.6: default-handler takeover \u2014 APKs open in Sleek (fixed intent filters, Home banner, root takeover of system installer open screen, Restore re-enables)",
-   "apkUrl": "https://example.com/hub/apks/sleek-installer-v3.5.6.apk",
+   "apkUrl": "https://murder.pics/hub/apks/sleek-installer-v3.5.6.apk",
    "sha256": "ddcad88e17e4dc9c3d9d34f205bcd3a1893beea8277995f7e1ccccca7a47068b",
    "size": "217 KB"
   },
@@ -40,7 +40,7 @@
    "code": 503,
    "desc": "Magisk companion + migration handoff",
    "changelog": "v0.5.3: SleekGisk rename, Magisk migration handoff, fade/Monet/themes/banners, icon fix",
-   "apkUrl": "https://example.com/hub/apks/sleekgisk-v0.5.3.apk",
+   "apkUrl": "https://murder.pics/hub/apks/sleekgisk-v0.5.3.apk",
    "sha256": "0d414a705a359abfd48d18963161f51cd16c8cfe108d04cdfc2de75a52cb47ac",
    "size": "121 KB"
   },
@@ -51,7 +51,7 @@
    "code": 800,
    "desc": "Minimal launcher, A-Z grid",
    "changelog": "v8.0.0: Full UI redo: Kitsune Sleek dark glass (pink-violet gradient cards, lavender hairlines, AMOLED black), Poppins Regular everywhere; floating glass dock (home/apps/search/settings), glance card (battery + app count), glass search pill \u2014 all toggleable in Settings > Look; gradient selected pills/tabs, glass dialogs/widgets/tiles, radius-24 cards; installs over v7.3.2, settings/favorites kept, no INTERNET",
-   "apkUrl": "https://example.com/hub/apks/sleek-launcher-minimal-v8.0.0.apk",
+   "apkUrl": "https://murder.pics/hub/apks/sleek-launcher-minimal-v8.0.0.apk",
    "sha256": "72ada5c3401492478b551031c25a03509df676d3f30802926e51b4f558c14d95",
    "size": "145 KB"
   },
@@ -62,7 +62,7 @@
    "code": 103,
    "desc": "Invite-only image host companion",
    "changelog": "v0.1.3: allowBackup off, adaptive/themed icon fix",
-   "apkUrl": "https://example.com/hub/apks/sleek-images-v0.1.3.apk",
+   "apkUrl": "https://murder.pics/hub/apks/sleek-images-v0.1.3.apk",
    "sha256": "f4c36c7b5d40edfe5070d6cfda534061476cc8826e8c5e185becf4aeb7ce447d",
    "size": "17 KB"
   },
@@ -73,7 +73,7 @@
    "code": 307,
    "desc": "Install + update all Sleek apps",
    "changelog": "v0.3.7: Find watch fixed \u2014 own NSD + raw mDNS discovery (library helper only matched the phone itself, watch was dropped); manual IP:port paste-split + Test connection probe",
-   "apkUrl": "https://example.com/hub/apks/sleek-hub-v0.3.7.apk",
+   "apkUrl": "https://murder.pics/hub/apks/sleek-hub-v0.3.7.apk",
    "sha256": "4e3884e8385c4ce64aee8e9e950c72d1e422bbae661ee634b09ff50e6e68c9d9",
    "size": "3258 KB"
   },
@@ -85,7 +85,7 @@
    "code": 101,
    "desc": "Wear OS companion: check/update phone apps, file transfer, APK installer",
    "changelog": "v0.1.1: crash fix matching Hub v0.3.3 \u2014 guarded Wear link/channel, GoogleApiActivity declared",
-   "apkUrl": "https://example.com/hub/apks/sleek-wear-v0.1.1.apk",
+   "apkUrl": "https://murder.pics/hub/apks/sleek-wear-v0.1.1.apk",
    "sha256": "c487da31c4b6c753ba97a6c88678c16aa3707a7d2c9fcc28b1cbb353ce3661c8",
    "size": "461 KB"
   }

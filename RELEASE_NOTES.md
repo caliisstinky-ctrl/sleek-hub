@@ -1,3 +1,23 @@
+# Sleek Hub v0.5.2 — release notes
+
+- **INSTALL_FAILED_VERIFICATION_FAILURE fixed.** Root `pm install` still
+  runs the Play Protect package verifier, so updating Hub itself
+  (v0.4.1 -> v0.5.1, seen on-device Jan 2, 2027) died with
+  "INSTALL_FAILED_VERIFICATION_FAILURE: Install not allowed…" even in
+  root mode. Hub now installs with `--skip-verification` on the first
+  try — same fix Sleek Installer shipped in v3.5.8; the download is
+  already SHA-256/package/version/signer-verified by Hub and the user
+  tapped Update. If the verifier still blocks an install, Hub retries
+  once with the verifier settings paused for that install only
+  (original values saved and trap-restored, never left off).
+- One-time catch: the already-installed old Hub (<= v0.5.1) still has
+  the bug in its own updater, so install v0.5.2 once via Sleek
+  Installer (root mode) or the APK file — after that, Hub updates
+  itself normally again.
+- Same signer as v0.5.1/v0.4.2 — installs over, settings kept.
+  Permissions unchanged, still no `REQUEST_INSTALL_PACKAGES`.
+  Not device-tested yet.
+
 # Sleek Hub v0.5.1 — release notes
 
 - QA-hell fixes over v0.5.0 (no layout/design changes): Update All is now

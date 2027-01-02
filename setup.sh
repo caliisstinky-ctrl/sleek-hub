@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 echo "Sleek Hub setup"
 echo "Need: JDK 17 (JAVA_HOME), Android SDK with build-tools 35.0.0 (34 D8 crashes on libadb enums) + platform android-34 (ANDROID_SDK)."
-echo "Defaults: JAVA_HOME=\/path/to/jdk17 ANDROID_SDK=\/path/to/android-sdk"
+echo "Defaults: JAVA_HOME=\$HOME/workspace/jdk/current ANDROID_SDK=\$HOME/workspace/android-sdk"
 if [ ! -f assets/fonts/poppins_regular.ttf ]; then
   echo "Missing assets/fonts/poppins_regular.ttf — add Poppins Regular (OFL, see assets/Poppins-OFL.txt) before building."
 fi
