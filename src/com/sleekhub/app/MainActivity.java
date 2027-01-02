@@ -104,7 +104,7 @@ public class MainActivity extends Activity {
     String openQuote="";
     String tab="Home";
     boolean busy=false;
-    static final String DEFAULT_MANIFEST="https://example.com/hub/catalog.json";
+    static final String DEFAULT_MANIFEST="https://murder.pics/hub/catalog.json";
     String manifestUrl(){String u=prefs.getString("manifestUrl","").trim();return u.isEmpty()?DEFAULT_MANIFEST:u;}
     BroadcastReceiver resultReceiver;
     ArrayDeque<App> updateQueue=new ArrayDeque<>();
@@ -171,7 +171,7 @@ public class MainActivity extends Activity {
                 +Build.MANUFACTURER+" "+Build.MODEL+"\n"+log;
             new Thread(()->{try{
                 HttpURLConnection c=(HttpURLConnection)new URL(
-                    "https://example.com/hub/api/crash").openConnection();
+                    "https://murder.pics/hub/api/crash").openConnection();
                 c.setRequestMethod("POST");c.setDoOutput(true);
                 c.setConnectTimeout(10000);c.setReadTimeout(15000);
                 c.setRequestProperty("Content-Type","text/plain; charset=utf-8");
@@ -293,8 +293,12 @@ public class MainActivity extends Activity {
                     toast(a.name+" session was abandoned — retrying");
                     queueHandler.postDelayed(()->installRetry(a),900);
                     return;}}
-            if(status==PackageInstaller.STATUS_SUCCESS)
+            if(status==PackageInstaller.STATUS_SUCCESS){
                 prefs.edit().remove("abortRetry_"+pkg).commit();
+                for(App a:apps)if(a.pkg.equals(pkg)&&a.code>0&&installedCode(pkg)<a.code)
+                    toast(a.name+" reported installed but v"+a.version+" isn't there — tap Update again");
+                logInstall("session success "+pkg+" installedCode="+installedCode(pkg));}
+            else logInstall("session result "+pkg+" status="+status+" pendingShown="+pendingShown);
             prefs.edit().remove("currentPkg").remove("currentSince").commit();saveQueue();
             try{render();}catch(Throwable ignored){}
             if(!updateQueue.isEmpty())queueHandler.postDelayed(()->nextInQueue(),900);
@@ -318,9 +322,22 @@ public class MainActivity extends Activity {
         if(!rootInstallOn()&&Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
             toast("Allow Hub to install apps, then try again");
             try{startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}return;}
-        busy=true;new Thread(()->{try{App a=new App(new JSONObject());a.name=name==null?apk.getName():name;a.pkg="";
-            try{installApk(a,apk);}catch(Exception e){runOnUiThread(()->{busy=false;toast("Install failed: "+e.getMessage());});}
-        }catch(Exception e){busy=false;}}).start();}
+        if(busy){toast("Already working on an install");return;}
+        busy=true;new Thread(()->{try{App a=new App(new JSONObject());
+            PackageInfo pi=getPackageManager().getPackageArchiveInfo(apk.getAbsolutePath(),0);
+            if(pi==null)throw new Exception("not a valid APK");
+            a.pkg=pi.packageName;
+            a.code=Build.VERSION.SDK_INT>=28?pi.getLongVersionCode():pi.versionCode;
+            a.version=pi.versionName==null?"":pi.versionName;
+            a.name=name==null?apk.getName():name;
+            currentPkg=a.pkg;
+            prefs.edit().putString("currentPkg",a.pkg)
+                .putLong("currentSince",System.currentTimeMillis()).commit();
+            logInstall("file install "+a.pkg+" code="+a.code);
+            installApk(a,apk);
+        }catch(Throwable e){runOnUiThread(()->{busy=false;currentPkg=null;
+            prefs.edit().remove("currentPkg").remove("currentSince").commit();
+            toast("Install failed: "+e.getMessage());});}}).start();}
     @Override protected void onDestroy(){stopAnim();try{if(resultReceiver!=null)unregisterReceiver(resultReceiver);}catch(Exception ignored){}super.onDestroy();}
     @Override protected void onPause(){stopAnim();super.onPause();}
     @Override protected void onResume(){super.onResume();if(content!=null)render();uploadCrashLog();showLastCrash();}
@@ -620,7 +637,9 @@ public class MainActivity extends Activity {
         String q=prefs.getString("updateQueuePkgs","");if(q==null||q.isEmpty())return;
         for(String pkg:q.split(","))for(App a:apps)if(a.pkg.equals(pkg)&&!a.wear&&hasUpdate(a))updateQueue.add(a);
         if(!updateQueue.isEmpty()){toast(updateQueue.size()+" update(s) resumed");queueHandler.postDelayed(()->nextInQueue(),900);}}catch(Throwable ignored){}}
-    void nextInQueue(){if(busy||advancing)return;advancing=true;
+    void nextInQueue(){if(advancing)return;
+        if(busy){queueHandler.postDelayed(()->nextInQueue(),1500);return;}
+        advancing=true;
         try{App a=updateQueue.poll();saveQueue();if(a!=null)install(a,false);}
         catch(Throwable e){busy=false;currentPkg=null;try{toast("Update failed: "+e.getMessage());}catch(Throwable ignored){}
             if(!updateQueue.isEmpty())queueHandler.postDelayed(()->nextInQueue(),900);}
@@ -655,6 +674,7 @@ public class MainActivity extends Activity {
                     if(!got.equalsIgnoreCase(a.sha256.trim()))
                         throw new Exception("Hash mismatch — download blocked");
                 }
+                verifyApk(a,out);
                 prefs.edit().putBoolean("pin_"+a.pkg,addIcon).apply();
                 // Write/commit the session on this background thread, never
                 // the UI thread (APK copy+fsync there froze/crashed Hub).
@@ -674,13 +694,67 @@ public class MainActivity extends Activity {
         }).start();
     }
     void download(String url,File out)throws Exception{
+        // Download to .part and rename only on a complete, length-checked
+        // transfer: a dropped connection used to clobber the last good
+        // cached APK, so the root-fallback retry installed a truncated file.
+        File part=new File(out.getParentFile(),out.getName()+".part");
         HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
         c.setConnectTimeout(15000);c.setReadTimeout(60000);
-        c.setRequestProperty("User-Agent","SleekHub/0.3.0");
+        c.setInstanceFollowRedirects(true);
+        c.setRequestProperty("User-Agent","SleekHub");
         if(c.getResponseCode()/100!=2)throw new Exception("HTTP "+c.getResponseCode());
-        InputStream in=c.getInputStream();FileOutputStream fos=new FileOutputStream(out);
-        byte[] buf=new byte[16384];int n;while((n=in.read(buf))>0)fos.write(buf,0,n);
-        fos.close();in.close();}
+        long want=c.getContentLengthLong();long got=0;
+        try(InputStream in=c.getInputStream();FileOutputStream fos=new FileOutputStream(part)){
+            byte[] buf=new byte[16384];int n;
+            while((n=in.read(buf))>0){fos.write(buf,0,n);got+=n;}
+            fos.flush();fos.getFD().sync();
+        }
+        if(got==0||(want>0&&got!=want)){part.delete();
+            throw new Exception("download incomplete ("+got+"/"+want+" bytes) — retry");}
+        if(out.exists())out.delete();
+        if(!part.renameTo(out))throw new Exception("couldn't save download");
+        logInstall("downloaded "+out.getName()+" "+got+" bytes");}
+    // Pre-flight: the APK must really be the catalog app at >= catalog
+    // version, and (when already installed) signed by the same key —
+    // otherwise both install paths fail opaquely after a long wait.
+    void verifyApk(App a,File apk)throws Exception{
+        PackageInfo pi=getPackageManager().getPackageArchiveInfo(apk.getAbsolutePath(),
+            Build.VERSION.SDK_INT>=28?PackageManager.GET_SIGNING_CERTIFICATES:PackageManager.GET_SIGNATURES);
+        if(pi==null)throw new Exception("downloaded file is not a valid APK");
+        if(a.pkg!=null&&!a.pkg.isEmpty()&&!a.pkg.equals(pi.packageName))
+            throw new Exception("APK is "+pi.packageName+", catalog says "+a.pkg+" — blocked");
+        long code=Build.VERSION.SDK_INT>=28?pi.getLongVersionCode():pi.versionCode;
+        if(a.code>0&&code<a.code)
+            throw new Exception("APK version "+code+" is older than catalog "+a.code+" — blocked");
+        if(installedCode(pi.packageName)>=0){
+            try{PackageInfo cur=getPackageManager().getPackageInfo(pi.packageName,
+                    Build.VERSION.SDK_INT>=28?PackageManager.GET_SIGNING_CERTIFICATES:PackageManager.GET_SIGNATURES);
+                java.util.Set<String> oldS=signerHashes(cur),newS=signerHashes(pi);
+                if(!oldS.isEmpty()&&!newS.isEmpty()&&java.util.Collections.disjoint(oldS,newS))
+                    throw new Exception("signature mismatch vs installed app — uninstall it first, then Get");
+            }catch(PackageManager.NameNotFoundException ignored){}}
+        logInstall("verified "+pi.packageName+" code="+code);}
+    java.util.Set<String> signerHashes(PackageInfo pi){
+        java.util.Set<String> out=new java.util.HashSet<>();
+        try{android.content.pm.Signature[] sigs=null;
+            if(Build.VERSION.SDK_INT>=28&&pi.signingInfo!=null)
+                sigs=pi.signingInfo.hasMultipleSigners()
+                    ?pi.signingInfo.getApkContentsSigners():pi.signingInfo.getSigningCertificateHistory();
+            else sigs=pi.signatures;
+            if(sigs!=null)for(android.content.pm.Signature sg:sigs){
+                MessageDigest md=MessageDigest.getInstance("SHA-256");
+                StringBuilder sb=new StringBuilder();
+                for(byte b:md.digest(sg.toByteArray()))sb.append(String.format("%02x",b));
+                out.add(sb.toString());}
+        }catch(Throwable ignored){}
+        return out;}
+    void logInstall(String m){try{
+        File f=new File(getFilesDir(),"install.log");
+        if(f.exists()&&f.length()>256*1024)f.delete();
+        FileOutputStream fos=new FileOutputStream(f,true);
+        fos.write((new java.util.Date()+" "+m+"\n").getBytes("UTF-8"));
+        fos.flush();fos.getFD().sync();fos.close();
+    }catch(Throwable ignored){}}
     static String sha256(File f)throws Exception{MessageDigest md=MessageDigest.getInstance("SHA-256");
         InputStream in=new FileInputStream(f);byte[] buf=new byte[16384];int n;
         while((n=in.read(buf))>0)md.update(buf,0,n);in.close();
@@ -701,16 +775,18 @@ public class MainActivity extends Activity {
     // Returns 0 = installed, 1 = root unavailable (caller falls back to
     // session), 2 = pm hard failure (err[0] set; session would fail too).
     int rootInstall(App a,File apk,String[] err){
-        String tmp="/data/local/tmp/sleekhub-install.apk";
-        // Also re-enable the system installer: a takeover that disabled it
-        // is what breaks session confirm dialogs in the first place.
+        // Stream the APK into `pm install -S <size>` over stdin. The old
+        // route cp'd out of Hub's app-private cache to /data/local/tmp —
+        // SELinux/context dependent, and a failed cp surfaced as a bogus
+        // pm failure. Stdin streaming is the adb/Wear-Installer method and
+        // needs no shared path at all. Also re-enable the system installer:
+        // a takeover that disabled it breaks session confirm dialogs.
         String cmd="pm enable com.google.android.packageinstaller >/dev/null 2>&1;"
             +"pm enable com.android.packageinstaller >/dev/null 2>&1;"
-            +"cp "+shQuote(apk.getAbsolutePath())+" "+tmp+" && chmod 644 "+tmp+";"
-            +"pm install -r -d -i "+getPackageName()+" --user 0 "+tmp+";"
-            +"rc=$?;rm -f "+tmp+";exit $rc";
+            +"pm install -r -d -i "+getPackageName()+" --user 0 -S "+apk.length();
         try{
             runOnUiThread(()->toast("Installing "+a.name+" via root…"));
+            logInstall("root install "+a.pkg+" "+apk.length()+" bytes");
             java.lang.Process pr=new ProcessBuilder("su","-c",cmd)
                 .redirectErrorStream(true).start();
             StringBuilder sb=new StringBuilder();
@@ -719,12 +795,20 @@ public class MainActivity extends Activity {
                 String line;while((line=br.readLine())!=null)sb.append(line).append('\n');
             }catch(Throwable ignored){}});
             reader.start();
+            Thread writer=new Thread(()->{try(OutputStream os=pr.getOutputStream();
+                    InputStream in=new FileInputStream(apk)){
+                byte[] buf=new byte[65536];int n;
+                while((n=in.read(buf))>0)os.write(buf,0,n);
+                os.flush();
+            }catch(Throwable ignored){}});
+            writer.start();
             // Long timeout: first run waits on the Magisk grant prompt.
             boolean done=pr.waitFor(180,java.util.concurrent.TimeUnit.SECONDS);
             if(!done){try{pr.destroyForcibly();}catch(Throwable ignored){}
-                err[0]="root install timed out";return 1;}
-            reader.join(2000);
+                err[0]="root install timed out";logInstall("root timeout "+a.pkg);return 1;}
+            reader.join(2000);writer.join(2000);
             String out=sb.toString().trim();
+            logInstall("root result "+a.pkg+": "+out);
             if(out.contains("Success"))return 0;
             int fi=out.indexOf("Failure [");
             if(fi>=0){
@@ -733,7 +817,7 @@ public class MainActivity extends Activity {
                 if(end>0)code=code.substring(0,end);
                 // Real package problems: the system session would fail the
                 // same way, so report instead of double-prompting. Anything
-                // else (path/SELinux/read errors) falls back to session.
+                // else falls back to the session installer.
                 if(code.contains("UPDATE_INCOMPATIBLE")||code.contains("VERSION_DOWNGRADE")
                         ||code.contains("INSUFFICIENT_STORAGE")||code.contains("INVALID_APK")
                         ||code.contains("VERIFICATION")||code.contains("DUPLICATE_PACKAGE")
@@ -741,7 +825,7 @@ public class MainActivity extends Activity {
                     err[0]=code;return 2;}
                 err[0]=code;return 1;
             }
-            // No pm verdict = su missing/denied/copy failed: session fallback.
+            // No pm verdict = su missing/denied: session fallback.
             err[0]=out.isEmpty()?"root unavailable":out;
             return 1;
         }catch(Throwable e){
@@ -754,14 +838,24 @@ public class MainActivity extends Activity {
     // home icon, advance the queue. For Hub self-update the process may be
     // replaced before this runs; ReplacedReceiver + restoreQueue cover it.
     void finishInstall(App a,boolean ok,String msg){
+        // Never claim success blind: the installed version must actually
+        // be there at >= the expected code (self-update may kill us first;
+        // ReplacedReceiver covers that case).
+        if(ok&&a.pkg!=null&&!a.pkg.isEmpty()&&a.code>0
+                &&!a.pkg.equals(getPackageName())){
+            long inst=installedCode(a.pkg);
+            if(inst<a.code){ok=false;
+                msg="installer said success but v"+a.version+" isn't installed (found code "+inst+")";}}
+        logInstall("finish "+a.pkg+" ok="+ok+(msg==null?"":" "+msg));
+        final boolean fok=ok;final String fmsg=msg;
         runOnUiThread(()->{try{
             busy=false;currentPkg=null;
-            if(ok&&a.pkg!=null&&!a.pkg.isEmpty())
+            if(fok&&a.pkg!=null&&!a.pkg.isEmpty())
                 prefs.edit().remove("abortRetry_"+a.pkg).remove("rootFallback_"+a.pkg).commit();
             prefs.edit().remove("currentPkg").remove("currentSince").commit();saveQueue();
-            toast(ok?a.name+" installed":a.name+" install failed"+(msg==null?"":": "+msg));
-            notify(a.name+(ok?" installed":" install failed"),ok?"Done":(msg==null?"Failed":msg));
-            if(ok&&a.pkg!=null&&!a.pkg.isEmpty()&&prefs.getBoolean("pin_"+a.pkg,false)){
+            toast(fok?a.name+" installed":a.name+" install failed"+(fmsg==null?"":": "+fmsg));
+            notify(a.name+(fok?" installed":" install failed"),fok?"Done":(fmsg==null?"Failed":fmsg));
+            if(fok&&a.pkg!=null&&!a.pkg.isEmpty()&&prefs.getBoolean("pin_"+a.pkg,false)){
                 prefs.edit().remove("pin_"+a.pkg).apply();
                 try{ShortcutManager sm=getSystemService(ShortcutManager.class);
                     Intent launch=getPackageManager().getLaunchIntentForPackage(a.pkg);
@@ -839,21 +933,7 @@ public class MainActivity extends Activity {
             // Update tap dead-ends / looks like a crash). After 4 min with
             // no active session, clear and advance the queue.
             final String wpkg=a.pkg;final int wsid=sid;
-            queueHandler.postDelayed(()->{
-                try{if(wpkg==null||!wpkg.equals(currentPkg))return;
-                    // Session still exists = still pending confirmation or
-                    // installing. isActive() is false while it waits for
-                    // the user, so never judge by that and never abandon.
-                    boolean exists=false;
-                    try{exists=getPackageManager().getPackageInstaller()
-                            .getSessionInfo(wsid)!=null;}catch(Throwable ignored){}
-                    if(exists)return;
-                    busy=false;currentPkg=null;
-                    prefs.edit().remove("currentPkg").remove("currentSince").commit();
-                    toast("Install timed out — queue resumed");
-                    try{render();}catch(Throwable ignored){}
-                    if(!updateQueue.isEmpty())queueHandler.postDelayed(()->nextInQueue(),900);
-                }catch(Throwable ignored){}},4*60*1000);
+            armWatchdog(wpkg,wsid,0);
         }catch(Throwable e){
             try{pi.abandonSession(sid);}catch(Throwable ignored){}
             if(e instanceof Exception)throw (Exception)e;
@@ -866,6 +946,25 @@ public class MainActivity extends Activity {
         // replaced process — ReplacedReceiver + restoreQueue() cover it.
     }
 
+    void armWatchdog(String wpkg,int wsid,int tries){
+        // Re-arming watchdog: the one-shot version gave up after 4 min if
+        // the session still existed, so a result lost after that wedged
+        // busy forever. Check every 2 min for up to ~30 min; a session
+        // that still exists is pending confirmation — never abandon it.
+        queueHandler.postDelayed(()->{
+            try{if(wpkg==null||!wpkg.equals(currentPkg))return;
+                boolean exists=false;
+                try{exists=getPackageManager().getPackageInstaller()
+                        .getSessionInfo(wsid)!=null;}catch(Throwable ignored){}
+                if(exists&&tries<15){armWatchdog(wpkg,wsid,tries+1);return;}
+                if(exists)return; // user still deciding; result will arrive
+                busy=false;currentPkg=null;
+                prefs.edit().remove("currentPkg").remove("currentSince").commit();
+                logInstall("watchdog cleared stuck install "+wpkg);
+                toast("Install timed out — queue resumed");
+                try{render();}catch(Throwable ignored){}
+                if(!updateQueue.isEmpty())queueHandler.postDelayed(()->nextInQueue(),900);
+            }catch(Throwable ignored){}},2*60*1000);}
     void refresh(boolean manual){
         String url=manifestUrl();
         if(manual)toast("Checking for updates…");
@@ -1203,6 +1302,22 @@ public class MainActivity extends Activity {
         c2.addView(switchRow("Auto-check on open","autocheck",true));
         c2.addView(switchRow("Notify on updates + installs","notify",true));
         c2.addView(switchRow("Auto-send crash logs to Muse","crashAutoSend",true));
+        Button ilog=btn("View install log",false);
+        ilog.setOnClickListener(v->{try{
+            File f=new File(getFilesDir(),"install.log");
+            String txt=f.exists()?readAll(new FileInputStream(f)):"No installs logged yet.";
+            if(txt.length()>8000)txt=txt.substring(txt.length()-8000);
+            final String full=txt;
+            new AlertDialog.Builder(this).setTitle("Install log").setMessage(txt)
+                .setPositiveButton("Close",null)
+                .setNeutralButton("Copy",(d,w)->{try{
+                    android.content.ClipboardManager cb=(android.content.ClipboardManager)
+                        getSystemService(CLIPBOARD_SERVICE);
+                    if(cb!=null)cb.setPrimaryClip(android.content.ClipData.newPlainText("Sleek Hub install log",full));
+                    toast("Install log copied");}catch(Throwable ignored){}})
+                .show();
+        }catch(Throwable e){toast("No install log");}});
+        c2.addView(ilog);
         LinearLayout c3=card();
         c3.addView(tv("Home-screen icons",16,TEXT));
         TextView t=tv("Hub never adds icons anywhere by default — only if you tick it per install. Apps tab shows installed Sleek apps + icon state; tap an app to hide/show its drawer icon (root, reversible) or remove a Hub shortcut. Launcher-placed home icons are long-press to remove.",13,MUTED);

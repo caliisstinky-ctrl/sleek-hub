@@ -1,3 +1,35 @@
+# Sleek Hub v0.4.0 — release notes
+
+- **Install engine redo — installing/updating verified end to end.**
+  Root install now streams the APK into `pm install -S` over stdin
+  (adb method) instead of copying out of Hub's app-private cache to
+  /data/local/tmp, which SELinux could silently break. No confirm
+  dialog, no silent-update permission (stays removed — Play Protect).
+- **Downloads can't clobber a good APK anymore:** downloads land in a
+  `.part` file, are length-checked and fsynced, and only replace the
+  cached APK when complete. A dropped connection no longer leaves a
+  truncated file for the fallback retry to choke on.
+- **Pre-flight verification before installing:** SHA-256 (catalog),
+  APK package must match the catalog entry, APK version must be at
+  least the catalog version, and signer must match the installed app
+  (mismatch now says "uninstall first" up front instead of failing
+  opaquely in both installers).
+- **Success is verified, never claimed blind:** after install Hub
+  re-checks the installed version code; if it isn't really there it
+  says so instead of toasting "installed".
+- **File installs fixed:** installing an APK file (Wear received /
+  intent) used an empty package name, so its result was ignored and
+  Hub wedged as busy forever. It now reads the real package/version
+  from the APK.
+- **Queue can't lose apps:** Update All no longer drops the next app
+  if it fires while busy; the stuck-install watchdog re-arms every
+  2 minutes (was one-shot at 4) so a lost result can't wedge Hub.
+- **Install log:** every download/verify/root/session result is
+  logged locally; Settings → Updates → View install log (Copy).
+- Same signer as v0.3.15 — installs over it, settings kept.
+  Bootstrap: if the installed Hub can't install anything, install
+  this build once outside Hub, then updates go through Hub again.
+
 # Sleek Hub v0.3.15 — release notes
 
 - **Root install fallback — updating works even when the system
