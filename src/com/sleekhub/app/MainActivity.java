@@ -49,7 +49,7 @@ public class MainActivity extends Activity {
             g=Math.round(((a>>8)&255)*(1-t)+((b>>8)&255)*t),
             bl=Math.round((a&255)*(1-t)+(b&255)*t);
         return 0xFF000000|(r<<16)|(g<<8)|bl;}
-    static int alpha(int c,int a){return (a<<24)|(c&0xFFFFFF);}
+    static int alpha(int c,int a){a=Math.max(0,Math.min(255,a));return (a<<24)|(c&0xFFFFFF);}
     static int[] fadeSet(int mode,int acc,int acc2,int[] monet){
         switch(mode){
             case 1:return new int[]{0xFFFF6BCE,0xFFA86BFF,0xFFE8B7FF};
@@ -102,9 +102,11 @@ public class MainActivity extends Activity {
         "One tap, every app handled.","Loyalty to the build, always.",
         "Move silent, ship loud.","Cali made it, so it slaps."};
     String openQuote="";
-    String tab="Home";
+    String tab="Home"; String navSel="Home"; String query=""; String catFilter="Apps"; boolean updatesOnly=false;
+    java.util.List<View> animViews=new ArrayList<>(); View bgView;
+    int layoutPreset(){return Math.max(0,Math.min(2,prefs.getInt("layoutPreset",0)));} // 0 Game Shelf (default pick), 1 Bento Library, 2 Catalog Radar
     boolean busy=false;
-    static final String DEFAULT_MANIFEST="https://murder.pics/hub/catalog.json";
+    static final String DEFAULT_MANIFEST="https://example.com/hub/catalog.json";
     String manifestUrl(){String u=prefs.getString("manifestUrl","").trim();return u.isEmpty()?DEFAULT_MANIFEST:u;}
     BroadcastReceiver resultReceiver;
     ArrayDeque<App> updateQueue=new ArrayDeque<>();
@@ -116,11 +118,12 @@ public class MainActivity extends Activity {
     static class Extra{String label,url,sha256,note,file;
         Extra(JSONObject o){label=o.optString("label");url=o.optString("url");sha256=o.optString("sha256");
             note=o.optString("note");file=o.optString("file");}}
-    static class App{String name,pkg,version,desc,changelog,apkUrl,sha256,size; long code; boolean wear;
+    static class App{String name,pkg,version,desc,changelog,apkUrl,sha256,size,category,updated; long code; boolean wear;
         java.util.List<Extra> extras=new java.util.ArrayList<>();
         App(JSONObject o){name=o.optString("name");pkg=o.optString("pkg");version=o.optString("version");
             code=o.optLong("code");desc=o.optString("desc");changelog=o.optString("changelog");
             apkUrl=o.optString("apkUrl");sha256=o.optString("sha256");size=o.optString("size");wear=o.optBoolean("wear");
+            category=o.optString("category");updated=o.optString("updated",o.optString("date"));
             JSONArray ex=o.optJSONArray("extraDownloads");
             if(ex!=null)for(int i=0;i<ex.length();i++){JSONObject e=ex.optJSONObject(i);
                 if(e!=null&&!e.optString("url").isEmpty())extras.add(new Extra(e));}}}
@@ -178,7 +181,7 @@ public class MainActivity extends Activity {
                 +Build.MANUFACTURER+" "+Build.MODEL+"\n"+log;
             new Thread(()->{try{
                 HttpURLConnection c=(HttpURLConnection)new URL(
-                    "https://murder.pics/hub/api/crash").openConnection();
+                    "https://example.com/hub/api/crash").openConnection();
                 c.setRequestMethod("POST");c.setDoOutput(true);
                 c.setConnectTimeout(10000);c.setReadTimeout(15000);
                 c.setRequestProperty("Content-Type","text/plain; charset=utf-8");
@@ -241,6 +244,8 @@ public class MainActivity extends Activity {
         applyTheme();
         loadCatalog();
         FrameLayout root=new FrameLayout(this);rootView=root;root.setBackgroundColor(BG);
+        bgView=new AnimView(this,3);root.addView(bgView,new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
         ScrollView sv=new ScrollView(this);scrollView=sv;sv.setFillViewport(true);
         content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(20),dp(24),dp(20),dp(110));
@@ -354,6 +359,8 @@ public class MainActivity extends Activity {
         animHandler.postDelayed(new Runnable(){public void run(){
             if(!animRunning)return;animFrame++;
             if(bannerView!=null&&bannerView.isShown())bannerView.invalidate();
+            if(bgView!=null)bgView.invalidate();
+            for(View av:new ArrayList<>(animViews))if(av.isShown())av.invalidate();
             animHandler.postDelayed(this,animDelayMs());}},animDelayMs());}
     void stopAnim(){animRunning=false;animHandler.removeCallbacksAndMessages(null);}
     void renderKeepScroll(){final int y=scrollView==null?0:scrollView.getScrollY();render();
@@ -383,15 +390,40 @@ public class MainActivity extends Activity {
             content.addView(tv("Hub hit a display bug — reopen the app. Crash log saved.",16,TEXT));
             content.addView(tv(String.valueOf(e),13,MUTED));}catch(Throwable ignored){}}}
     void renderInner(){
+        int preset=layoutPreset();
+        BG=preset==2?0xFF030B1A:preset==1?0xFF04070D:0xFF050208;
         if(rootView!=null)rootView.setBackgroundColor(BG);
-        content.setPadding(dp(compact()?14:20),dp(compact()?16:24),dp(compact()?14:20),dp(110));
-        dock.setBackground(cardBg(cornerDp()+4));
-        content.removeAllViews();dock.removeAllViews();bannerView=null;
-        for(String t:new String[]{"Home","Apps","Wear","Bugs","Settings"}){
-            Button b=btn(t,t.equals(tab));b.setTextSize(13);
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1);
-            lp.setMargins(dp(2),0,dp(2),0);dock.addView(b,lp);
-            b.setOnClickListener(v->{tab=t;render();});}
+        content.setPadding(dp(compact()?14:20),dp(compact()?14:18),dp(compact()?14:20),dp(112));
+        content.removeAllViews();dock.removeAllViews();bannerView=null;animViews.clear();
+        // Navigation exactly per concept: Game Shelf floating dock,
+        // Bento Library bottom text tabs (no dock), Catalog Radar tab bar.
+        FrameLayout.LayoutParams dlp=(FrameLayout.LayoutParams)dock.getLayoutParams();
+        if(preset==1){dock.setBackground(null);dock.setPadding(dp(24),dp(4),dp(24),dp(10));
+            dlp.setMargins(0,0,0,0);}
+        else if(preset==2){GradientDrawable gd=new GradientDrawable();
+            gd.setColor(0xE60A1830);gd.setCornerRadius(dp(22));
+            gd.setStroke(1,0xFF1E3A5F);dock.setBackground(gd);
+            dock.setPadding(dp(6),dp(6),dp(6),dp(6));dlp.setMargins(dp(14),0,dp(14),dp(14));}
+        else{GradientDrawable gd=new GradientDrawable();
+            gd.setColor(0xF2140A24);gd.setCornerRadius(dp(28));
+            gd.setStroke(1,0x33E8B7FF);dock.setBackground(gd);
+            dock.setPadding(dp(6),dp(6),dp(6),dp(6));dlp.setMargins(dp(14),0,dp(14),dp(14));}
+        dock.setLayoutParams(dlp);
+        if(preset==0){
+            dock.addView(navItem("\u2302","Home","Home"),navLp());
+            dock.addView(navItem("\u27F3","Updates","Updates"),navLp());
+            dock.addView(navItem("\u25A4","Library","Library"),navLp());
+            dock.addView(navItem("\u25CB","Profile","Profile"),navLp());
+        }else if(preset==1){
+            dock.addView(navItem(null,"Home","Home"),navLp());
+            dock.addView(navItem(null,"Updates","Updates"),navLp());
+            dock.addView(navItem(null,"Library","Library"),navLp());
+        }else{
+            dock.addView(navItem("\u25A6","Catalog","Home"),navLp());
+            dock.addView(navItem("◎","Radar","Radar"),navLp());
+            dock.addView(navItem("\u25A4","Library","Library"),navLp());
+            dock.addView(navItem("\u25CB","Profile","Profile"),navLp());
+        }
         if(tab.equals("Home"))renderHome();
         else if(tab.equals("Apps"))renderApps();
         else if(tab.equals("Wear"))renderWear();
@@ -399,8 +431,52 @@ public class MainActivity extends Activity {
         else renderSettings();
         startAnim();
     }
+    LinearLayout.LayoutParams navLp(){return new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1);}
+    void goNav(String sel){
+        navSel=sel;
+        if(sel.equals("Home")){tab="Home";updatesOnly=false;}
+        else if(sel.equals("Updates")){tab="Apps";updatesOnly=true;}
+        else if(sel.equals("Library")){tab="Apps";updatesOnly=false;}
+        else if(sel.equals("Radar")){tab="Home";refresh(true);}
+        else if(sel.equals("Profile")){tab="Settings";}
+        render();}
+    View navItem(String icon,String label,String sel){
+        int preset=layoutPreset();boolean selected=sel.equals(navSel)
+            ||(sel.equals("Home")&&tab.equals("Home")&&!navSel.equals("Radar"));
+        LinearLayout item=new LinearLayout(this);item.setOrientation(LinearLayout.VERTICAL);
+        item.setGravity(Gravity.CENTER);item.setPadding(dp(4),dp(7),dp(4),dp(7));
+        item.setClickable(true);item.setFocusable(true);
+        if(preset==0&&selected){GradientDrawable gd=new GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xFF6D28D9,0xFF9333EA});
+            gd.setCornerRadius(dp(22));item.setBackground(gd);}
+        if(preset==2&&selected){GradientDrawable gd=new GradientDrawable();
+            gd.setColor(0xFF12315E);gd.setCornerRadius(dp(16));
+            gd.setStroke(dp(1),0xFF2563EB);item.setBackground(gd);}
+        if(icon!=null){
+            FrameLayout f=new FrameLayout(this);
+            TextView ic=tv(icon,19,selected?0xFFFFFFFF:0xFFB8ADD1);
+            ic.setGravity(Gravity.CENTER);f.addView(ic);
+            if(sel.equals("Updates")&&updateCount()>0){
+                TextView badge=tv(""+updateCount(),10,0xFFFFFFFF);badge.setGravity(Gravity.CENTER);
+                GradientDrawable bd=new GradientDrawable();bd.setShape(GradientDrawable.OVAL);
+                bd.setColor(0xFFEC4899);badge.setBackground(bd);
+                badge.setPadding(dp(5),0,dp(5),0);
+                FrameLayout.LayoutParams bl=new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,dp(16),Gravity.TOP|Gravity.RIGHT);
+                bl.setMargins(0,0,dp(14),0);f.addView(badge,bl);}
+            item.addView(f);}
+        TextView lb=tv(label+(preset==1&&sel.equals("Updates")&&updateCount()>0?" "+updateCount():""),
+            preset==1?15:11,selected?0xFFFFFFFF:0xFF9A8FB8);
+        lb.setGravity(Gravity.CENTER);item.addView(lb);
+        if(preset==1){View under=new View(this);
+            under.setBackgroundColor(selected?0xFF22D3EE:0x00000000);
+            LinearLayout.LayoutParams ul=new LinearLayout.LayoutParams(dp(34),dp(2));
+            ul.setMargins(0,dp(5),0,0);ul.gravity=Gravity.CENTER_HORIZONTAL;
+            item.addView(under,ul);}
+        item.setOnClickListener(v->goNav(sel));
+        return item;}
     void header(String title,String sub){
-        boolean showBanner=prefs.getBoolean("bannerOn",true)&&(tab.equals("Home")||prefs.getBoolean("bannerAll",false));
+        boolean showBanner=prefs.getBoolean("bannerOn",true)&&prefs.getBoolean("bannerAll",false)&&!tab.equals("Home");
         if(showBanner){
             bannerView=new BannerView(this);
             LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(
@@ -416,27 +492,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0,0,0,dp(compact()?8:12));c.setLayoutParams(lp);content.addView(c);return c;}
 
-    void renderHome(){
-        header("","");
-        TextView quote=tv("\u201C"+openQuote+"\u201D",14,MUTED);
-        quote.setGravity(Gravity.CENTER);quote.setPadding(dp(8),0,dp(8),dp(14));
-        content.addView(quote);
-        LinearLayout hero=card();
-        int up=updateCount();
-        hero.addView(tv(up>0?up+" update"+(up==1?"":"s")+" ready":"Everything up to date",20,TEXT));
-        TextView sub=tv(apps.size()+" apps in catalog · "+(autoMode()?"Auto updates on":"Manual updates")+" · tap an app for details",13,MUTED);
-        sub.setPadding(0,dp(4),0,dp(12));hero.addView(sub);
-        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
-        Button all=btn("Update all",true);all.setEnabled(up>0&&!busy);
-        all.setOnClickListener(v->updateAll());
-        Button ref=btn("Refresh",false);ref.setOnClickListener(v->refresh(true));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1);
-        lp.setMargins(0,0,dp(8),0);row.addView(all,lp);
-        row.addView(ref,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
-        hero.addView(row);
-        renderUpdateSection();
-        for(App a:apps)appRow(a);
-    }
+    void renderHome(){ if(layoutPreset()==1)renderBento(); else if(layoutPreset()==2)renderRadar(); else renderGameShelf(); }
 
     // ---- Installed + icon detection / removal ----
     // Honest Android limits: Hub can see installed state, launcher (drawer)
@@ -527,9 +583,28 @@ public class MainActivity extends Activity {
         t.setPadding(0,dp(6),0,0);c.addView(t);}
 
     void renderApps(){
-        header("Apps","Get, update, open, uninstall, icons");
-        renderIconsCard();
-        for(App a:apps)appRow(a);
+        header(updatesOnly?"Updates":"Library",
+            updatesOnly?"New versions ready to install":"Every Sleek app in the catalog");
+        LinearLayout listBox=new LinearLayout(this);listBox.setOrientation(LinearLayout.VERTICAL);
+        content.addView(searchPill(()->fillLibrary(listBox)));
+        if(updatesOnly){Button all=btn(busy?"Updating\u2026":"Update All ("+updateCount()+")",true);
+            all.setOnClickListener(v->updateAll());
+            LinearLayout.LayoutParams alp=new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+            alp.setMargins(0,0,0,dp(12));all.setLayoutParams(alp);content.addView(all);}
+        content.addView(categoryChips(()->fillLibrary(listBox)));
+        content.addView(listBox);
+        fillLibrary(listBox);
+        if(!updatesOnly){renderIconsCard();renderUpdateSection();}
+    }
+    void fillLibrary(LinearLayout box){
+        box.removeAllViews();
+        java.util.List<App> list=filteredApps();
+        if(list.isEmpty()){TextView e=tv(updatesOnly
+            ?"No updates ready \u2014 everything installed is up to date. Tap Radar / Refresh to check again."
+            :"Nothing matches \u2014 try a different search or category.",14,MUTED);
+            e.setPadding(0,dp(14),0,dp(14));box.addView(e);return;}
+        for(App a:list)box.addView(presetRow(a,layoutPreset()==0?3:layoutPreset()));
     }
     void appRow(App a){
         LinearLayout c=card();c.setOrientation(LinearLayout.HORIZONTAL);c.setGravity(Gravity.CENTER_VERTICAL);
@@ -1010,8 +1085,13 @@ public class MainActivity extends Activity {
             "Sleek Wear v"+w.version+" · watch companion — check/update apps, transfer files, install APKs from your wrist",13,MUTED);
         wt.setPadding(0,dp(12),0,dp(10));c.addView(wt);
         Button send=btn("Install / update on watch",true);
-        send.setOnClickListener(v->{if(w!=null)sendWearUpdate(w);});
+        send.setOnClickListener(v->{if(w!=null)sendWearUpdate(w);else toast("No Wear entry in catalog");});
         c.addView(send);
+        Button all=btn(busy?"Updating\u2026":"Update All ("+updateCount()+" ready)",false);
+        all.setOnClickListener(v->updateAll());
+        LinearLayout.LayoutParams allLp=new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        allLp.setMargins(0,dp(8),0,0);all.setLayoutParams(allLp);c.addView(all);
     }
     void sendWearUpdate(App w){
         if(w==null){toast("No Wear entry in catalog");return;}
@@ -1044,7 +1124,10 @@ public class MainActivity extends Activity {
         if(busy){toast("Already working on a download");return;}
         busy=true;toast("Downloading "+e.label+"\u2026");
         new Thread(()->{try{
-            String fname=e.file.isEmpty()?e.url.substring(e.url.lastIndexOf('/')+1):e.file;
+            String rawName=e.file.isEmpty()?e.url.substring(e.url.lastIndexOf('/')+1):e.file;
+            final String fname=new File(rawName).getName();
+            if(fname.isEmpty()||fname.equals(".")||fname.equals(".."))
+                throw new Exception("bad extra-download filename in catalog");
             File out=new File(getCacheDir(),fname);
             download(e.url,out);
             if(e.sha256!=null&&!e.sha256.isEmpty()&&!sha256(out).equalsIgnoreCase(e.sha256.trim()))
@@ -1268,7 +1351,9 @@ public class MainActivity extends Activity {
         send.setOnClickListener(v->{
             String body=text.getText().toString().trim();
             if(body.isEmpty()){toast("Write something first");return;}
-            App a=apps.get(spinner.getSelectedItemPosition());
+            int sel=spinner.getSelectedItemPosition();
+            if(sel<0||sel>=apps.size()){toast("Catalog is empty \u2014 Refresh first");return;}
+            App a=apps.get(sel);
             String ver=installedVersion(a.pkg);
             String report=kind[0]+" · "+a.name+" v"+(ver==null?a.version+" (not installed)":ver)+"\n"+body;
             String old=prefs.getString("reports","");
@@ -1285,7 +1370,19 @@ public class MainActivity extends Activity {
     }
 
     void renderSettings(){
-        header("Settings","Appearance, banner, manifest, checks");
+        header("Profile","Settings, Wear, bugs + customization");
+        LinearLayout links=card();
+        links.addView(tv("Library + tools",16,TEXT));
+        Button wearB=btn("Wear — watch companion",false);
+        wearB.setOnClickListener(v->{tab="Wear";render();});
+        LinearLayout.LayoutParams wlp=new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        wlp.setMargins(0,dp(10),0,0);wearB.setLayoutParams(wlp);links.addView(wearB);
+        Button bugsB=btn("Bugs & Suggestions",false);
+        bugsB.setOnClickListener(v->{tab="Bugs";render();});
+        LinearLayout.LayoutParams blp2=new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp2.setMargins(0,dp(8),0,0);bugsB.setLayoutParams(blp2);links.addView(bugsB);
         renderAppearance();
         LinearLayout c=card();
         c.addView(tv("Update manifest URL",16,TEXT));
@@ -1532,6 +1629,656 @@ public class MainActivity extends Activity {
             put(g,1,7,"> "+(f%10<5?"█":" "));
             return done(g);}}}
 
+    // ================= Concept presets (Jan 2, 2027 picks) =================
+    // 1 Game Shelf = default, 2 Bento Library, 3 Catalog Radar.
+    // Layout/colors/shapes/navigation/animation exactly as the concept
+    // board; only the text is adapted to Sleek Hub's catalog.
+    String greeting(){int h=java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        return h<12?"Good morning":h<18?"Good afternoon":"Good evening";}
+    int installedCount(){int n=0;for(App a:apps)if(!a.wear&&installedCode(a.pkg)>=0)n++;return n;}
+    int verifiedCount(){int n=0;for(App a:apps)if(a.sha256!=null&&!a.sha256.trim().isEmpty())n++;return n;}
+    int moduleCount(){int n=0;for(App a:apps)n+=a.extras.size();
+        if(n==0)for(App a:apps)if(isModule(a))n++;return n;}
+    boolean isModule(App a){String t=(a.name+" "+a.pkg+" "+a.category).toLowerCase();
+        return !a.extras.isEmpty()||t.contains("magisk")||t.contains("module")||t.contains("viper");}
+    boolean isTool(App a){String t=(a.name+" "+a.pkg+" "+a.category).toLowerCase();
+        return t.contains("installer")||t.contains("hub")||t.contains("tool");}
+    String[] CATEGORIES={"Apps","Modules","Tools","Wear"};
+    int categoryCount(String c){int n=0;for(App a:apps){
+        if(c.equals("Apps"))n++;
+        else if(c.equals("Modules")&&isModule(a))n++;
+        else if(c.equals("Tools")&&isTool(a))n++;
+        else if(c.equals("Wear")&&a.wear)n++;}return n;}
+    boolean inCategory(App a,String c){
+        if(c.equals("Apps"))return true;
+        if(c.equals("Modules"))return isModule(a);
+        if(c.equals("Tools"))return isTool(a);
+        if(c.equals("Wear"))return a.wear;
+        return true;}
+    java.util.List<App> sortedApps(){ // recent updates first
+        java.util.List<App> list=new ArrayList<>(apps);
+        Collections.sort(list,(x,y)->{
+            int ux=hasUpdate(x)?0:1,uy=hasUpdate(y)?0:1;
+            if(ux!=uy)return ux-uy;
+            if(!x.updated.isEmpty()&&!y.updated.isEmpty())
+                return y.updated.compareTo(x.updated);
+            return 0;});
+        return list;}
+    java.util.List<App> filteredApps(){
+        java.util.List<App> out=new ArrayList<>();
+        String q=query.trim().toLowerCase();
+        for(App a:sortedApps()){
+            if(updatesOnly&&!hasUpdate(a))continue;
+            if(!inCategory(a,catFilter))continue;
+            if(!q.isEmpty()&&!(a.name+" "+a.desc+" "+a.pkg+" "+a.category)
+                .toLowerCase().contains(q))continue;
+            out.add(a);}
+        return out;}
+    String appState(App a){
+        if(a.wear)return "v"+a.version+" · Wear OS";
+        long inst=installedCode(a.pkg);
+        if(inst<0)return "v"+a.version+" · Not installed";
+        if(hasUpdate(a))return "v"+a.version+" · Update ready";
+        return "v"+installedVersion(a.pkg)+" · Up to date";}
+    String actionLabel(App a){
+        if(a.wear)return "Send";
+        if(installedCode(a.pkg)<0)return "Get";
+        return hasUpdate(a)?"Update":"Open";}
+    void appAction(App a){
+        if(a.wear)sendWearUpdate(a);
+        else if(actionLabel(a).equals("Open"))openApp(a);
+        else showSheet(a);}
+    View appIcon(App a,int sizeDp,int radiusDp){
+        FrameLayout f=new FrameLayout(this);
+        GradientDrawable gd=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[]{blend(0xFF6D28D9,0xFFEC4899,(Math.abs(a.pkg.hashCode())%60)/100f),
+                      blend(0xFF1E1B4B,0xFF0F766E,(Math.abs(a.name.hashCode())%60)/100f)});
+        gd.setCornerRadius(dp(radiusDp));f.setBackground(gd);
+        try{Drawable d=getPackageManager().getApplicationIcon(a.pkg);
+            ImageView iv=new ImageView(this);iv.setImageDrawable(d);
+            int pad=dp(4);iv.setPadding(pad,pad,pad,pad);
+            f.addView(iv,new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+        }catch(Exception e){
+            TextView t=tv(a.name.isEmpty()?"S":a.name.substring(0,1),sizeDp/2,0xFFFFFFFF);
+            t.setGravity(Gravity.CENTER);
+            f.addView(t,new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));}
+        f.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp),dp(sizeDp)));
+        return f;}
+    TextView pill(String text,int c1,int c2,int textColor){
+        TextView t=tv(text,12,textColor);t.setGravity(Gravity.CENTER);
+        GradientDrawable gd=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+            new int[]{c1,c2});gd.setCornerRadius(dp(20));t.setBackground(gd);
+        t.setPadding(dp(14),dp(7),dp(14),dp(7));return t;}
+    View circleBtn(String glyph,boolean dot,Runnable onTap){
+        FrameLayout f=new FrameLayout(this);
+        GradientDrawable gd=new GradientDrawable();gd.setShape(GradientDrawable.OVAL);
+        gd.setColor(0xFF17102A);gd.setStroke(1,0x33E8B7FF);f.setBackground(gd);
+        TextView t=tv(glyph,17,0xFFF5F0FF);t.setGravity(Gravity.CENTER);
+        f.addView(t,new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+        if(dot){View d=new View(this);GradientDrawable dd=new GradientDrawable();
+            dd.setShape(GradientDrawable.OVAL);dd.setColor(0xFF38BDF8);d.setBackground(dd);
+            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(8),dp(8),
+                Gravity.TOP|Gravity.RIGHT);lp.setMargins(0,dp(6),dp(7),0);f.addView(d,lp);}
+        f.setLayoutParams(new LinearLayout.LayoutParams(dp(42),dp(42)));
+        f.setClickable(true);f.setOnClickListener(v->onTap.run());
+        return f;}
+    View searchPill(Runnable onChange){
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        EditText e=new EditText(this);
+        e.setHint(layoutPreset()==2?"⌕  Search apps, modules…":"⌕  Search apps");
+        e.setText(query);e.setSingleLine(true);e.setTextSize(14);
+        e.setTextColor(TEXT);e.setHintTextColor(0xFF8B93B8);
+        if(poppins!=null)e.setTypeface(poppins);
+        GradientDrawable gd=new GradientDrawable();gd.setCornerRadius(dp(24));
+        gd.setColor(layoutPreset()==2?0xFF0A1830:0xFF10131F);
+        gd.setStroke(1,layoutPreset()==2?0xFF1E3A5F:0xFF262B45);
+        e.setBackground(gd);e.setPadding(dp(16),dp(11),dp(16),dp(11));
+        e.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+            public void onTextChanged(CharSequence s,int a,int b,int c){
+                query=s.toString();if(onChange!=null)onChange.run();}
+            public void afterTextChanged(android.text.Editable s){}});
+        row.addView(e,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
+        View filter=circleBtn("☰",false,()->{navSel="Profile";tab="Settings";render();});
+        LinearLayout.LayoutParams fl=(LinearLayout.LayoutParams)filter.getLayoutParams();
+        fl.setMargins(dp(10),0,0,0);row.addView(filter);
+        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        rp.setMargins(0,dp(4),0,dp(14));row.setLayoutParams(rp);
+        return row;}
+    View categoryChips(Runnable onChange){
+        HorizontalScrollView hs=new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+        for(String c:CATEGORIES){
+            boolean sel=c.equals(catFilter);
+            LinearLayout chip=new LinearLayout(this);chip.setOrientation(LinearLayout.HORIZONTAL);
+            chip.setGravity(Gravity.CENTER_VERTICAL);
+            chip.setPadding(dp(14),dp(9),dp(10),dp(9));
+            GradientDrawable gd=new GradientDrawable();gd.setCornerRadius(dp(20));
+            int preset=layoutPreset();
+            gd.setColor(sel?(preset==2?0xFF1D4ED8:0xFF123B4F):0xFF111827);
+            gd.setStroke(1,sel?(preset==2?0xFF38BDF8:0xFF22D3EE):0xFF2A3350);
+            chip.setBackground(gd);
+            chip.addView(tv(c,13,0xFFF5F0FF));
+            TextView cnt=tv(""+categoryCount(c),11,sel?0xFFFFFFFF:0xFF9AA3C0);
+            GradientDrawable cd=new GradientDrawable();cd.setCornerRadius(dp(10));
+            cd.setColor(sel?0xFF2563EB:0xFF1F2A44);cnt.setBackground(cd);
+            cnt.setPadding(dp(7),dp(2),dp(7),dp(2));
+            LinearLayout.LayoutParams cl=new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+            cl.setMargins(dp(8),0,0,0);chip.addView(cnt,cl);
+            chip.setClickable(true);
+            chip.setOnClickListener(v->{catFilter=c;renderKeepScroll();});
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0,0,dp(8),0);row.addView(chip,lp);}
+        hs.addView(row);
+        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        hp.setMargins(0,0,0,dp(14));hs.setLayoutParams(hp);
+        return hs;}
+    View sectionHead(String title,String action,Runnable onAction){
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(tv(title,17,0xFFF5F0FF),
+            new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
+        if(action!=null){TextView a=tv(action,13,
+            layoutPreset()==2?0xFF38BDF8:layoutPreset()==1?0xFF9AA3C0:0xFFF472B6);
+            a.setClickable(true);a.setPadding(dp(8),dp(6),0,dp(6));
+            a.setOnClickListener(v->onAction.run());row.addView(a);}
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0,dp(16),0,dp(12));row.setLayoutParams(lp);
+        return row;}
+    // One catalog row, styled per preset (Bento outline pill / Radar blue
+    // pill / Game Shelf plain row with chevron).
+    View presetRow(App a,int preset){
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        if(preset==2){GradientDrawable gd=new GradientDrawable();gd.setCornerRadius(dp(16));
+            gd.setColor(0xFF0A1830);gd.setStroke(1,0xFF16294A);row.setBackground(gd);
+            row.setPadding(dp(12),dp(10),dp(12),dp(10));}
+        else row.setPadding(0,dp(9),0,dp(9));
+        row.addView(appIcon(a,44,preset==2?12:14));
+        LinearLayout mid=new LinearLayout(this);mid.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams ml=new LinearLayout.LayoutParams(0,
+            ViewGroup.LayoutParams.WRAP_CONTENT,1);ml.setMargins(dp(12),0,dp(8),0);
+        mid.addView(tv(a.name,15,0xFFF5F0FF));
+        mid.addView(tv(appState(a),12,hasUpdate(a)?0xFFF472B6:0xFF9AA3C0));
+        row.addView(mid,ml);
+        String label=actionLabel(a);
+        if(preset==0){
+            row.addView(tv("›",20,0xFF8B93B8));
+        }else if(label.equals("Open")){
+            TextView p=pill("✓ Up to date",0xFF111827,0xFF111827,0xFF9AA3C0);
+            GradientDrawable gd=(GradientDrawable)p.getBackground();
+            gd.setStroke(1,0xFF2A3350);row.addView(p);
+            p.setClickable(true);p.setOnClickListener(v->showSheet(a));
+        }else{
+            TextView p=preset==2
+                ?pill(label,0xFF1D4ED8,0xFF2563EB,0xFFFFFFFF)
+                :preset==3?pill(label,0xFFA21CAF,0xFFEC4899,0xFFFFFFFF)
+                :pill(label,0xFF0B2530,0xFF0B2530,0xFF67E8F9);
+            if(preset==1)((GradientDrawable)p.getBackground()).setStroke(1,0xFF155E75);
+            p.setClickable(true);p.setOnClickListener(v->appAction(a));
+            row.addView(p);}
+        row.setClickable(true);row.setOnClickListener(v->showSheet(a));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0,0,0,preset==2?dp(8):0);row.setLayoutParams(lp);
+        return row;}
+
+    // ---------- 1 · Game Shelf (default) ----------
+    void renderGameShelf(){
+        int up=updateCount();
+        LinearLayout top=new LinearLayout(this);top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout avatar=new FrameLayout(this);
+        GradientDrawable ag=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[]{0xFFEC4899,0xFF6D28D9});ag.setShape(GradientDrawable.OVAL);
+        avatar.setBackground(ag);
+        TextView at=tv("S",18,0xFFFFFFFF);at.setGravity(Gravity.CENTER);
+        avatar.addView(at,new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+        avatar.setLayoutParams(new LinearLayout.LayoutParams(dp(46),dp(46)));
+        top.addView(avatar);
+        LinearLayout greet=new LinearLayout(this);greet.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams gl=new LinearLayout.LayoutParams(0,
+            ViewGroup.LayoutParams.WRAP_CONTENT,1);gl.setMargins(dp(12),0,0,0);
+        greet.addView(tv(greeting(),12,0xFFB8ADD1));
+        greet.addView(tv("Sleek Hub",18,0xFFF5F0FF));
+        top.addView(greet,gl);
+        final LinearLayout[] searchSlot={null};
+        View searchBtn=circleBtn("⌕",false,()->{
+            if(searchSlot[0]!=null)searchSlot[0].setVisibility(
+                searchSlot[0].getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);});
+        top.addView(searchBtn);
+        View bell=circleBtn("\uD83D\uDD14",up>0,()->refresh(true));
+        LinearLayout.LayoutParams bl=(LinearLayout.LayoutParams)bell.getLayoutParams();
+        bl.setMargins(dp(10),0,0,0);top.addView(bell);
+        content.addView(top);
+        // Hero: animated aurora banner, floating app tiles, Update All.
+        FrameLayout hero=new FrameLayout(this);
+        AnimView aurora=new AnimView(this,0);animViews.add(aurora);
+        hero.addView(aurora,new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+        LinearLayout hc=new LinearLayout(this);hc.setOrientation(LinearLayout.VERTICAL);
+        hc.setPadding(dp(18),dp(16),dp(120),dp(16));
+        TextView tag=pill(up>0?"✦  UPDATES READY":"✦  ALL CAUGHT UP",
+            0x664C1D95,0x664C1D95,0xFFE8B7FF);tag.setTextSize(10);
+        LinearLayout.LayoutParams tl=new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        hc.addView(tag,tl);
+        TextView big1=tv(up>0?up+" Update"+(up==1?"":"s"):"Everything",30,0xFFFFFFFF);
+        big1.setPadding(0,dp(8),0,0);hc.addView(big1);
+        hc.addView(tv(up>0?"Ready":"Up to date",30,0xFFF472B6));
+        TextView sub=tv(up>0?"New versions of your\nSleek apps are waiting."
+            :"Your Sleek apps are on\nthe latest versions.",13,0xFFE8E2FF);
+        sub.setPadding(0,dp(6),0,dp(12));hc.addView(sub);
+        TextView all=pill(busy?"Updating…":up>0?"Update All  ↓":"Check again",
+            0xFF7C3AED,0xFFEC4899,0xFFFFFFFF);
+        all.setTextSize(14);all.setPadding(dp(20),dp(11),dp(20),dp(11));
+        all.setClickable(true);
+        all.setOnClickListener(v->{if(up>0)updateAll();else refresh(true);});
+        hc.addView(all,new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+        hero.addView(hc);
+        java.util.List<App> shelfApps=sortedApps();
+        for(int i=0;i<Math.min(3,shelfApps.size());i++){
+            View tile=appIcon(shelfApps.get(i),52,14);
+            tile.setRotation(i==0?-8:i==1?5:10);
+            FrameLayout.LayoutParams fl=new FrameLayout.LayoutParams(dp(52),dp(52),
+                Gravity.BOTTOM|Gravity.RIGHT);
+            fl.setMargins(0,0,dp(14+i*34),dp(16+(i%2)*34));
+            hero.addView(tile,fl);}
+        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,dp(196));
+        hp.setMargins(0,dp(16),0,0);hero.setLayoutParams(hp);
+        content.addView(hero);
+        LinearLayout searchBox=new LinearLayout(this);searchBox.setOrientation(LinearLayout.VERTICAL);
+        searchBox.setVisibility(query.isEmpty()?View.GONE:View.VISIBLE);
+        searchSlot[0]=searchBox;
+        LinearLayout shelfBox=new LinearLayout(this);shelfBox.setOrientation(LinearLayout.VERTICAL);
+        searchBox.addView(searchPill(()->fillShelf(shelfBox)));
+        content.addView(searchBox);
+        content.addView(sectionHead("Recently Updated","See all  ›",
+            ()->goNav("Library")));
+        content.addView(shelfBox);fillShelf(shelfBox);
+        content.addView(sectionHead("Categories","Manage  ›",
+            ()->{navSel="Profile";tab="Settings";render();}));
+        LinearLayout tiles=new LinearLayout(this);tiles.setOrientation(LinearLayout.HORIZONTAL);
+        String[] icons={"▦","⧉","⚒","◷"};
+        int[][] cols={{0xFF4C1D95,0xFF6D28D9},{0xFF0F766E,0xFF134E4A},
+                      {0xFFB45309,0xFF78350F},{0xFFBE185D,0xFF701A3D}};
+        for(int i=0;i<4;i++){final String c=CATEGORIES[i];
+            LinearLayout tile=new LinearLayout(this);tile.setOrientation(LinearLayout.VERTICAL);
+            tile.setPadding(dp(12),dp(12),dp(8),dp(12));
+            GradientDrawable gd=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{cols[i][0],cols[i][1]});gd.setCornerRadius(dp(18));
+            tile.setBackground(gd);
+            tile.addView(tv(icons[i],20,0xFFFFFFFF));
+            TextView nm=tv(c,13,0xFFFFFFFF);nm.setPadding(0,dp(8),0,0);tile.addView(nm);
+            tile.addView(tv(""+categoryCount(c),12,0xCCFFFFFF));
+            tile.setClickable(true);
+            tile.setOnClickListener(v->{catFilter=c;goNav("Library");});
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(96),1);
+            lp.setMargins(i==0?0:dp(10),0,0,0);tiles.addView(tile,lp);}
+        content.addView(tiles);
+        content.addView(sectionHead("Up Next","◷ Recent first",null));
+        LinearLayout upBox=new LinearLayout(this);upBox.setOrientation(LinearLayout.VERTICAL);
+        java.util.List<App> rest=filteredApps();
+        int shown=0;
+        for(int i=3;i<rest.size()&&shown<6;i++,shown++)upBox.addView(presetRow(rest.get(i),0));
+        if(shown==0)for(App a:rest){if(shown++>=3)break;upBox.addView(presetRow(a,0));}
+        content.addView(upBox);
+    }
+    void fillShelf(LinearLayout box){
+        box.removeAllViews();
+        animViews.removeIf(av->av instanceof AnimView&&((AnimView)av).mode==4);
+        HorizontalScrollView hs=new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+        java.util.List<App> list=filteredApps();
+        if(list.isEmpty()){box.addView(tv("Nothing matches — try a different search.",14,MUTED));return;}
+        for(App a:list){
+            LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
+            GradientDrawable gd=new GradientDrawable();gd.setCornerRadius(dp(18));
+            gd.setColor(0xFF150B28);gd.setStroke(1,0x22E8B7FF);card.setBackground(gd);
+            AnimView art=new AnimView(this,4);art.artSeed=a.pkg.hashCode();animViews.add(art);
+            card.addView(art,new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,dp(92)));
+            LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.VERTICAL);
+            info.setPadding(dp(10),dp(8),dp(10),dp(10));
+            LinearLayout nameRow=new LinearLayout(this);nameRow.setOrientation(LinearLayout.HORIZONTAL);
+            nameRow.setGravity(Gravity.CENTER_VERTICAL);
+            nameRow.addView(appIcon(a,20,6));
+            TextView nm=tv(" "+a.name,13,0xFFF5F0FF);nm.setSingleLine(true);
+            nameRow.addView(nm);
+            info.addView(nameRow);
+            info.addView(tv("v"+a.version,11,0xFF9AA3C0));
+            LinearLayout btnRow=new LinearLayout(this);btnRow.setOrientation(LinearLayout.HORIZONTAL);
+            btnRow.setGravity(Gravity.RIGHT);btnRow.setPadding(0,dp(6),0,0);
+            String label=actionLabel(a);
+            TextView p=pill(label.equals("Open")?"Open":label,0xFFA21CAF,0xFFEC4899,0xFFFFFFFF);
+            p.setTextSize(11);p.setClickable(true);
+            p.setOnClickListener(v->appAction(a));
+            btnRow.addView(p);info.addView(btnRow);
+            card.addView(info);
+            card.setClickable(true);card.setOnClickListener(v->showSheet(a));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(122),
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0,0,dp(12),0);row.addView(card,lp);}
+        hs.addView(row);box.addView(hs);
+        TextView dots=tv("● ○ ○",10,0xFF8B93B8);dots.setGravity(Gravity.CENTER);
+        dots.setPadding(0,dp(8),0,0);box.addView(dots);
+    }
+
+    // ---------- 2 · Bento Library ----------
+    void renderBento(){
+        int up=updateCount();
+        LinearLayout top=new LinearLayout(this);top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout greet=new LinearLayout(this);greet.setOrientation(LinearLayout.VERTICAL);
+        greet.addView(tv(greeting(),13,0xFFB8C4DE));
+        greet.addView(tv(up>0?up+" update"+(up==1?"":"s")+" ready.":"Your library, up to date.",
+            22,0xFFF5F0FF));
+        top.addView(greet,new LinearLayout.LayoutParams(0,
+            ViewGroup.LayoutParams.WRAP_CONTENT,1));
+        FrameLayout avatar=new FrameLayout(this);
+        GradientDrawable ag=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[]{0xFF22D3EE,0xFF6D28D9});ag.setShape(GradientDrawable.OVAL);
+        ag.setStroke(dp(2),0xFF22D3EE);avatar.setBackground(ag);
+        TextView at=tv("S",18,0xFFFFFFFF);at.setGravity(Gravity.CENTER);
+        avatar.addView(at,new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+        View dot=new View(this);GradientDrawable dd=new GradientDrawable();
+        dd.setShape(GradientDrawable.OVAL);dd.setColor(0xFF2DD4BF);dot.setBackground(dd);
+        FrameLayout.LayoutParams dl=new FrameLayout.LayoutParams(dp(11),dp(11),
+            Gravity.BOTTOM|Gravity.RIGHT);avatar.addView(dot,dl);
+        avatar.setLayoutParams(new LinearLayout.LayoutParams(dp(48),dp(48)));
+        avatar.setClickable(true);
+        avatar.setOnClickListener(v->{navSel="Profile";tab="Settings";render();});
+        top.addView(avatar);
+        content.addView(top);
+        LinearLayout listBox=new LinearLayout(this);listBox.setOrientation(LinearLayout.VERTICAL);
+        View sp=searchPill(()->fillBentoRows(listBox));
+        LinearLayout.LayoutParams spl=(LinearLayout.LayoutParams)sp.getLayoutParams();
+        spl.setMargins(0,dp(16),0,dp(14));content.addView(sp);
+        // Bento tiles exactly as concept: Updates / Installed / Verified / Modules
+        LinearLayout r1=new LinearLayout(this);r1.setOrientation(LinearLayout.HORIZONTAL);
+        r1.addView(bentoTile("⟳",""+up,"Updates","Ready to install",0xFF7C3AED,true,
+            ()->goNav("Updates")),bentoLp(0));
+        r1.addView(bentoTile("▯",""+installedCount(),"Installed","On this device",
+            0xFF22D3EE,false,()->goNav("Library")),bentoLp(dp(12)));
+        content.addView(r1);
+        LinearLayout r2=new LinearLayout(this);r2.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams r2lp=new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        r2lp.setMargins(0,dp(12),0,0);r2.setLayoutParams(r2lp);
+        r2.addView(bentoTile("✓",null,"Verified","Safe & checked \u00b7 "+verifiedCount()+" SHA-256",0xFF34D399,false,
+            ()->goNav("Library")),bentoLp(0));
+        r2.addView(bentoTile("⧉",null,"Modules",""+moduleCount(),0xFFF472B6,false,
+            ()->{catFilter="Modules";goNav("Library");}),bentoLp(dp(12)));
+        content.addView(r2);
+        content.addView(sectionHead("Categories","See all",()->goNav("Library")));
+        content.addView(categoryChips(()->fillBentoRows(listBox)));
+        content.addView(sectionHead("Recent Updates  ●","Recent first  ⌄",null));
+        content.addView(listBox);fillBentoRows(listBox);
+    }
+    LinearLayout.LayoutParams bentoLp(int left){
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(132),1);
+        lp.setMargins(left,0,0,0);return lp;}
+    View bentoTile(String icon,String big,String title,String sub,int accent,
+                   boolean filled,Runnable onTap){
+        FrameLayout f=new FrameLayout(this);
+        if(filled){AnimView aurora=new AnimView(this,0);animViews.add(aurora);
+            f.addView(aurora,new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));}
+        LinearLayout c=new LinearLayout(this);c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(16),dp(14),dp(14),dp(14));
+        GradientDrawable gd=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[]{alpha(accent,filled?0x55:0x26),0xFF070B14});
+        gd.setCornerRadius(dp(22));gd.setStroke(dp(1),alpha(accent,0xAA));
+        c.setBackground(gd);
+        LinearLayout iconRow=new LinearLayout(this);iconRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView ic=tv(icon,20,accent);iconRow.addView(ic,
+            new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
+        if(filled)iconRow.addView(tv("→",16,0xFFFFFFFF));
+        c.addView(iconRow);
+        if(big!=null){TextView b=tv(big,30,0xFFFFFFFF);b.setPadding(0,dp(10),0,0);c.addView(b);}
+        TextView t=tv(title,16,0xFFF5F0FF);
+        t.setPadding(0,big==null?dp(14):dp(2),0,0);c.addView(t);
+        if(title.equals("Modules")){
+            LinearLayout mr=new LinearLayout(this);mr.setOrientation(LinearLayout.HORIZONTAL);
+            mr.setGravity(Gravity.CENTER_VERTICAL);
+            mr.addView(tv(sub,20,0xFFFFFFFF));
+            TextView np=pill("New",0xFF701A3D,0xFF701A3D,0xFFF9A8D4);np.setTextSize(10);
+            LinearLayout.LayoutParams nl=new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+            nl.setMargins(dp(10),0,0,0);mr.addView(np,nl);c.addView(mr);
+            c.addView(tv("Driver ZIPs",12,0xFF9AA3C0));
+        }else{
+            c.addView(tv(sub,12,0xFFB8C4DE));
+            if(title.equals("Verified"))c.addView(tv("● ● ● ● ● ●",9,0xFF34D399));
+        }
+        f.addView(c,new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+        f.setClickable(true);f.setOnClickListener(v->onTap.run());
+        return f;}
+    void fillBentoRows(LinearLayout box){
+        box.removeAllViews();
+        java.util.List<App> list=filteredApps();
+        if(list.isEmpty()){box.addView(tv("Nothing matches — try a different search or category.",14,MUTED));return;}
+        for(App a:list)box.addView(presetRow(a,1));
+    }
+
+    // ---------- 3 · Catalog Radar ----------
+    void renderRadar(){
+        int up=updateCount();
+        LinearLayout top=new LinearLayout(this);top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout logo=new FrameLayout(this);
+        GradientDrawable lg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[]{0xFF2563EB,0xFF7C3AED});lg.setCornerRadius(dp(12));
+        logo.setBackground(lg);
+        TextView lt=tv("S",20,0xFFFFFFFF);lt.setGravity(Gravity.CENTER);
+        logo.addView(lt,new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+        logo.setLayoutParams(new LinearLayout.LayoutParams(dp(44),dp(44)));
+        top.addView(logo);
+        LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tl=new LinearLayout.LayoutParams(0,
+            ViewGroup.LayoutParams.WRAP_CONTENT,1);tl.setMargins(dp(12),0,0,0);
+        titles.addView(tv("Catalog Radar",18,0xFFF5F0FF));
+        titles.addView(tv("Sleek Hub",13,0xFF8B93B8));
+        top.addView(titles,tl);
+        top.addView(circleBtn("\uD83D\uDD14",up>0,()->refresh(true)));
+        content.addView(top);
+        LinearLayout listBox=new LinearLayout(this);listBox.setOrientation(LinearLayout.VERTICAL);
+        View sp=searchPill(()->fillRadarRows(listBox));
+        LinearLayout.LayoutParams spl=(LinearLayout.LayoutParams)sp.getLayoutParams();
+        spl.setMargins(0,dp(16),0,dp(6));content.addView(sp);
+        AnimView radar=new AnimView(this,1);animViews.add(radar);
+        LinearLayout.LayoutParams rl=new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,dp(300));
+        radar.setLayoutParams(rl);content.addView(radar);
+        TextView found=tv(up+" Update"+(up==1?"":"s"),17,0xFFF5F0FF);
+        found.setGravity(Gravity.CENTER);content.addView(found);
+        TextView foundSub=tv(up>0?"Found":"All up to date",13,0xFF38BDF8);
+        foundSub.setGravity(Gravity.CENTER);foundSub.setPadding(0,0,0,dp(16));
+        content.addView(foundSub);
+        content.addView(categoryChips(()->fillRadarRows(listBox)));
+        content.addView(sectionHead("Latest Updates","Recent first  ⌄",null));
+        content.addView(listBox);fillRadarRows(listBox);
+    }
+    void fillRadarRows(LinearLayout box){
+        box.removeAllViews();
+        java.util.List<App> list=filteredApps();
+        if(list.isEmpty()){box.addView(tv("Nothing matches — try a different search or category.",14,MUTED));return;}
+        for(App a:list)box.addView(presetRow(a,2));
+    }
+
+    // Animated surfaces: 0 aurora hero, 1 radar sweep, 3 background, 4 shelf art.
+    // Speed = Animation speed setting, intensity = Animated background
+    // intensity, Animate banner off = frozen frame, background Off = clear.
+    class AnimView extends View{
+        int mode; int artSeed=0;
+        AnimView(Context c,int mode){super(c);this.mode=mode;}
+        float intensity(){int[] v={45,75,110};
+            return v[Math.max(0,Math.min(2,prefs.getInt("bgIntensity",1)))]/100f;}
+        int frame(){return prefs.getBoolean("bannerAnim",true)?animFrame:0;}
+        protected void onDraw(Canvas cv){super.onDraw(cv);
+            int W=getWidth(),H=getHeight();if(W<=0||H<=0)return;
+            int f=frame();float inten=intensity();
+            Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+            if(mode==3){ // background preset behind everything
+                int bg=prefs.getInt("bgAnim",0);
+                if(bg==3)return;
+                if(bg==1){drawRadar(cv,W,H,f,0.16f*inten,true);return;}
+                if(bg==2){drawStars(cv,W,H,f,0.5f*inten);return;}
+                drawAurora(cv,W,H,f,0.30f*inten,false);return;}
+            if(mode==1){drawRadar(cv,W,H,f,inten,false);return;}
+            if(mode==4){drawArt(cv,W,H,f,inten);return;}
+            // aurora hero / bento tile
+            RectF rect=new RectF(0,0,W,H);float rad=dp(22);
+            cv.save();Path clip=new Path();
+            clip.addRoundRect(rect,rad,rad,Path.Direction.CW);cv.clipPath(clip);
+            p.setShader(new LinearGradient(0,0,W,H,
+                new int[]{0xFF160A33,0xFF2A1060,0xFF0B1E3A},null,Shader.TileMode.CLAMP));
+            cv.drawRect(0,0,W,H,p);
+            drawAurora(cv,W,H,f,inten,true);
+            cv.restore();
+            p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1);
+            p.setColor(0x44E8B7FF);cv.drawRoundRect(new RectF(1,1,W-1,H-1),rad,rad,p);}
+        void drawAurora(Canvas cv,int W,int H,int f,float inten,boolean hero){
+            Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+            int[][] bands={{0xFF2DD4BF,0xFF22D3EE},{0xFF8B5CF6,0xFFEC4899},
+                           {0xFFEC4899,0xFF7C3AED},{0xFF38BDF8,0xFF2DD4BF}};
+            for(int b=0;b<bands.length;b++){
+                Path path=new Path();
+                float baseY=H*(hero?0.16f+b*0.20f:0.08f+b*0.24f);
+                float amp=H*0.16f;
+                for(int x=0;x<=W;x+=dp(6)){
+                    float y=baseY+(float)Math.sin(x*0.008+f*0.045+b*1.7)*amp
+                        +(float)Math.sin(x*0.02-f*0.03+b)*amp*0.35f;
+                    if(x==0)path.moveTo(x,y);else path.lineTo(x,y);}
+                for(int x=W;x>=0;x-=dp(6)){
+                    float y=baseY+H*0.30f+(float)Math.sin(x*0.008+f*0.045+b*1.7)*amp;
+                    path.lineTo(x,y);}
+                path.close();
+                int a=(int)(120*inten);
+                p.setShader(new LinearGradient(0,baseY-amp,W,baseY+H*0.3f,
+                    new int[]{alpha(bands[b][0],a),alpha(bands[b][1],a/3)},
+                    null,Shader.TileMode.CLAMP));
+                cv.drawPath(path,p);}
+            drawStars(cv,W,H,f,0.7f*inten);}
+        void drawStars(Canvas cv,int W,int H,int f,float inten){
+            Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+            for(int i=0;i<70;i++){
+                int hx=Math.floorMod(hash(i,31),Math.max(1,W));
+                int hy=Math.floorMod(hash(i,57),Math.max(1,H));
+                float tw=0.35f+0.65f*(float)Math.abs(Math.sin(f*0.06+i));
+                p.setColor(alpha(0xFFFFFFFF,(int)(170*inten*tw)));
+                cv.drawCircle(hx,hy,i%9==0?dp(2):dp(1),p);}}
+        void drawRadar(Canvas cv,int W,int H,int f,float inten,boolean faint){
+            float cx=W/2f,cy=H/2f;
+            float R=Math.min(W,H)*0.46f;
+            Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+            if(!faint){p.setShader(new RadialGradient(cx,cy,R*1.25f,
+                new int[]{alpha(0xFF1D4ED8,(int)(70*inten)),0x00000000},
+                null,Shader.TileMode.CLAMP));
+                cv.drawCircle(cx,cy,R*1.25f,p);p.setShader(null);}
+            for(int i=1;i<=4;i++){
+                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));
+                p.setColor(alpha(0xFF38BDF8,(int)((i==4?190:90)*inten)));
+                if(i==4)p.setPathEffect(new DashPathEffect(
+                    new float[]{dp(3),dp(7)},f*0.6f));
+                else p.setPathEffect(null);
+                cv.drawCircle(cx,cy,R*i/4f,p);}
+            p.setPathEffect(null);
+            float sweep=(f*3.2f)%360f;
+            if(!faint||true){
+                p.setStyle(Paint.Style.FILL);
+                p.setShader(new SweepGradient(cx,cy,
+                    new int[]{0x00000000,alpha(0xFF38BDF8,(int)(150*inten)),
+                              alpha(0xFF7DD3FC,(int)(220*inten)),0x00000000},
+                    new float[]{0f,0.72f,0.86f,0.87f}));
+                Matrix m=new Matrix();m.preRotate(sweep,cx,cy);
+                p.getShader().setLocalMatrix(m);
+                cv.save();Path clip=new Path();clip.addCircle(cx,cy,R,Path.Direction.CW);
+                cv.clipPath(clip);cv.drawCircle(cx,cy,R,p);cv.restore();
+                p.setShader(null);}
+            // blips light up as the sweep passes
+            for(int i=0;i<9;i++){
+                float ang=(float)Math.toRadians(Math.floorMod(hash(i,13),360));
+                float rr=R*(0.3f+Math.floorMod(hash(i,29),60)/100f);
+                float bx=cx+(float)Math.cos(ang)*rr,by=cy+(float)Math.sin(ang)*rr;
+                float deg=(float)Math.toDegrees(ang);if(deg<0)deg+=360;
+                float diff=Math.abs(((sweep+31f)%360f)-deg);
+                float glow=diff<28?1-diff/28f:0.18f;
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(alpha(0xFF7DD3FC,(int)(255*inten*glow)));
+                cv.drawCircle(bx,by,dp(3),p);}
+            if(!faint){
+                p.setStyle(Paint.Style.FILL);p.setColor(0xFF0A2A5E);
+                cv.drawCircle(cx,cy,dp(34),p);
+                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));
+                p.setColor(0xFF38BDF8);cv.drawCircle(cx,cy,dp(34),p);
+                p.setColor(alpha(0xFF38BDF8,0x66));cv.drawCircle(cx,cy,dp(42),p);
+                Paint chk=new Paint(Paint.ANTI_ALIAS_FLAG);
+                chk.setColor(0xFFFFFFFF);chk.setTextSize(dp(30));
+                chk.setTextAlign(Paint.Align.CENTER);
+                if(poppins!=null)chk.setTypeface(poppins);
+                cv.drawText("✓",cx,cy+dp(11),chk);}}
+        void drawArt(Canvas cv,int W,int H,int f,float inten){
+            int v=Math.floorMod(artSeed,3);
+            Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+            RectF rect=new RectF(0,0,W,H);
+            cv.save();Path clip=new Path();
+            clip.addRoundRect(rect,dp(18),dp(18),Path.Direction.CW);cv.clipPath(clip);
+            int[][] grads={{0xFF1B0B3D,0xFF4C1D95},{0xFF2A1060,0xFF7C3AED},
+                           {0xFF0B1E3A,0xFF2563EB}};
+            p.setShader(new LinearGradient(0,0,W,H,
+                new int[]{grads[v][0],grads[v][1]},null,Shader.TileMode.CLAMP));
+            cv.drawRect(0,0,W,H,p);p.setShader(null);
+            float drift=(f%90)/90f;
+            if(v==0){ // planet + ring (concept card 1)
+                drawStars(cv,W,H,f,0.8f*inten);
+                p.setShader(new RadialGradient(W*0.42f,H*0.62f,W*0.42f,
+                    new int[]{0xFFF472B6,0xFF6D28D9,0xFF160A33},null,Shader.TileMode.CLAMP));
+                cv.drawCircle(W*0.42f,H*0.66f,W*0.34f,p);p.setShader(null);
+                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));
+                p.setColor(alpha(0xFFF9A8D4,(int)(0xAA*inten)));
+                cv.save();cv.rotate(-16,W/2f,H*0.62f);
+                cv.drawOval(new RectF(W*0.06f,H*0.5f,W*0.94f,H*0.74f),p);cv.restore();}
+            else if(v==1){ // soft blobs (concept card 2)
+                int[] cols={0xFFEC4899,0xFF8B5CF6,0xFF38BDF8};
+                for(int i=0;i<3;i++){
+                    float bx=W*(0.25f+i*0.28f)+(float)Math.sin(f*0.04+i*2)*dp(6);
+                    float by=H*(0.3f+(i%2)*0.38f)+(float)Math.cos(f*0.03+i)*dp(5);
+                    p.setShader(new RadialGradient(bx,by,W*0.34f,
+                        new int[]{alpha(cols[i],(int)(0xCC*inten)),0x00000000},null,Shader.TileMode.CLAMP));
+                    cv.drawCircle(bx,by,W*0.34f,p);}
+                p.setShader(null);}
+            else{ // crystals (concept card 3)
+                int[] cols={0xFF38BDF8,0xFF818CF8,0xFFEC4899,0xFF2DD4BF};
+                for(int i=0;i<5;i++){
+                    float bx=W*(0.14f+i*0.19f);
+                    float bh=H*(0.42f+Math.floorMod(hash(i,artSeed),40)/100f)
+                        +(float)Math.sin(f*0.05+i)*dp(2);
+                    Path tri=new Path();
+                    tri.moveTo(bx,H);tri.lineTo(bx+W*0.09f,H-bh);tri.lineTo(bx+W*0.18f,H);
+                    tri.close();
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(alpha(cols[i%4],(int)(0xB8*inten)));cv.drawPath(tri,p);}}
+            cv.restore();}
+    }
+
     // ---- Customization settings (every control wired + instant) ----
     LinearLayout chipGrid(String[] labels,int selected,java.util.function.IntConsumer onPick){
         LinearLayout grid=new LinearLayout(this);grid.setOrientation(LinearLayout.VERTICAL);
@@ -1566,6 +2313,44 @@ public class MainActivity extends Activity {
             if(after!=null)after.run();});
         row.addView(sw);return row;}
     void renderAppearance(){
+        LinearLayout pc=card();
+        pc.addView(tv("Layout preset",16,TEXT));
+        TextView ph2=tv("Full dev-made layouts, not recolors. Applies live; your other settings stay.",13,MUTED);
+        ph2.setPadding(0,dp(4),0,dp(8));pc.addView(ph2);
+        pc.addView(chipGrid(new String[]{"Game Shelf","Bento Library","Catalog Radar"},
+            layoutPreset(),
+            idx->{prefs.edit().putInt("layoutPreset",idx).apply();
+                renderKeepScroll();}));
+        TextView pd=tv(layoutPreset()==0
+            ?"Game Shelf: aurora hero, artwork shelves, category tiles, floating dock."
+            :layoutPreset()==1
+            ?"Bento Library: glowing bento tiles, search on top, recent rows, no dock."
+            :"Catalog Radar: radar sweep update check, category chips, inline Update pills, tab bar.",
+            13,MUTED);
+        pd.setPadding(0,dp(8),0,0);pc.addView(pd);
+        pc.addView(segmented("Animated background",
+            new String[]{"Aurora","Radar","Stars","Off"},
+            Math.max(0,Math.min(3,prefs.getInt("bgAnim",0))),
+            idx->{prefs.edit().putInt("bgAnim",idx).apply();renderKeepScroll();}));
+        pc.addView(segmented("Background intensity",
+            new String[]{"Low","Calm","Bright"},
+            Math.max(0,Math.min(2,prefs.getInt("bgIntensity",1))),
+            idx->{prefs.edit().putInt("bgIntensity",idx).apply();renderKeepScroll();}));
+        pc.addView(segmented("Animation speed",
+            new String[]{"Slow","Normal","Fast"},
+            Math.max(0,Math.min(2,prefs.getInt("bannerSpeed",1))),
+            idx->{prefs.edit().putInt("bannerSpeed",idx).apply();renderKeepScroll();}));
+        pc.addView(switchRowCb("Animate banner + background","bannerAnim",true,this::renderKeepScroll));
+        Button reset=btn("Reset appearance to defaults",false);
+        reset.setOnClickListener(v->{
+            prefs.edit().remove("layoutPreset").remove("bgAnim").remove("bgIntensity")
+                .remove("bannerSpeed").remove("bannerAnim").remove("theme").remove("fade")
+                .remove("corners").remove("cardStyle").remove("compact")
+                .remove("banner").remove("bannerOn").remove("bannerAll").remove("bannerSize").apply();
+            applyTheme();navSel="Home";tab="Home";toast("Appearance reset — Game Shelf default");render();});
+        LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.setMargins(0,dp(10),0,0);reset.setLayoutParams(rlp);pc.addView(reset);
         LinearLayout c=card();
         c.addView(tv("Appearance",16,TEXT));
         TextView th=tv("Theme — Monet follows your wallpaper",13,MUTED);
@@ -1614,17 +2399,21 @@ public class MainActivity extends Activity {
         bc.addView(tv("Animated ASCII banner",16,TEXT));
         TextView bh=tv("Omarchy-style terminal art, colored by your theme / fade / Monet.",13,MUTED);
         bh.setPadding(0,dp(4),0,dp(10));bc.addView(bh);
-        BannerView preview=new BannerView(this);
-        bc.addView(preview,new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
-        if(bannerView==null)bannerView=preview; // settings preview animates too
+        if(prefs.getBoolean("bannerOn",true)){
+            BannerView preview=new BannerView(this);
+            bc.addView(preview,new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+            if(bannerView==null)bannerView=preview; // settings preview animates too
+        }else{
+            TextView off=tv("ASCII banner is off \u2014 turn on Show ASCII banner below.",13,MUTED);
+            off.setPadding(0,0,0,dp(4));bc.addView(off);}
         TextView ph=tv("Preset",13,MUTED);ph.setPadding(0,dp(12),0,dp(6));bc.addView(ph);
         bc.addView(chipGrid(BANNERS,Math.max(0,Math.min(BANNERS.length-1,prefs.getInt("banner",0))),
             idx->{prefs.edit().putInt("banner",idx).apply();renderKeepScroll();}));
-        bc.addView(switchRowCb("Show banner","bannerOn",true,this::renderKeepScroll));
+        bc.addView(switchRowCb("Show ASCII banner","bannerOn",true,this::renderKeepScroll));
         bc.addView(switchRowCb("Animate banner","bannerAnim",true,this::renderKeepScroll));
-        bc.addView(switchRowCb("Banner on every tab","bannerAll",false,this::renderKeepScroll));
-        bc.addView(segmented("Banner size",new String[]{"Small","Medium","Large"},
+        bc.addView(switchRowCb("ASCII banner on other tabs","bannerAll",false,this::renderKeepScroll));
+        bc.addView(segmented("ASCII banner size",new String[]{"Small","Medium","Large"},
             Math.max(0,Math.min(2,prefs.getInt("bannerSize",1))),
             idx->{prefs.edit().putInt("bannerSize",idx).apply();renderKeepScroll();}));
         bc.addView(segmented("Animation speed",new String[]{"Slow","Normal","Fast"},

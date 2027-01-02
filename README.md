@@ -1,8 +1,30 @@
-# Sleek Hub v0.3.7
+# Sleek Hub v0.5.1
 
 One hub for every Sleek app: install, update (one by one or all), open, uninstall,
-version detection, and a Bugs & Suggestions tab. Clean dark-glass Sleek theme,
-Poppins Regular, floating dock (Home / Apps / Bugs / Settings), bottom-sheet app detail.
+version detection, and a Bugs & Suggestions tab. Poppins Regular, bottom-sheet
+app detail.
+
+## Layout presets (v0.5.0)
+
+Three full dev-made layouts (Profile → Layout preset, applies live, not
+recolors), exactly as the Jan 2, 2027 concept board with text adapted to
+the catalog:
+
+- **Game Shelf (default)** — greeting header, animated aurora hero banner
+  with Update All, Recently Updated artwork shelf, category tiles with
+  counts (Apps / Modules / Tools / Wear), Up Next rows, floating dock
+  (Home / Updates / Library / Profile).
+- **Bento Library** — glowing Updates / Installed / Verified / Modules
+  bento tiles, search on top, category chips with counts, Recent Updates
+  rows, bottom text tabs, no dock.
+- **Catalog Radar** — animated radar-sweep update check, category chips
+  with counts, Latest Updates rows with inline Update pills, tab bar
+  (Catalog / Radar / Library / Profile).
+
+Search sits above the list it filters; recent updates sort first.
+Animated background preset (Aurora / Radar / Stars / Off) with speed,
+intensity and on/off, all live; reset-to-defaults in Profile. Wear and
+Bugs & Suggestions live under Profile.
 
 ## Customization (v0.2.0)
 
@@ -51,7 +73,8 @@ Manifest format:
 ## Permissions (only what's used)
 
 - `INTERNET` — fetch manifest + APKs
-- `REQUEST_INSTALL_PACKAGES` — install/update (system prompt each time)
+- No install permission — root `pm install`, or handoff to Sleek Installer
+  (`INTERNET` + install permission = Play Protect hostile-downloader block)
 - `POST_NOTIFICATIONS` — update/install notifications (runtime prompt on Android 13+)
 - `ACCESS_WIFI_STATE` + `CHANGE_WIFI_MULTICAST_STATE` — mDNS-find the watch's
   wireless-debugging endpoint for ADB install

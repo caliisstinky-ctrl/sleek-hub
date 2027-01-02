@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.sleekhub.app" android:versionCode="402" android:versionName="0.4.2">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.sleekhub.app" android:versionCode="501" android:versionName="0.5.1">
  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
  <!-- Fetch manifest/APKs, notify, mDNS-find the watch for wireless-ADB install.
       NO install permission: INTERNET + REQUEST_INSTALL_PACKAGES is exactly

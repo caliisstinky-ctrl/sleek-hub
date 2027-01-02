@@ -1,3 +1,57 @@
+# Sleek Hub v0.5.1 — release notes
+
+- QA-hell fixes over v0.5.0 (no layout/design changes): Update All is now
+  reachable in every preset (Updates screen + Library bottom — Bento/Radar
+  had no Update All button), Bento Verified tile shows the real SHA-256
+  count, Bright background intensity no longer overflows radar-blip alpha,
+  Reset appearance also resets the ASCII banner options, the ASCII preview
+  respects Show ASCII banner, shelf artwork follows background intensity,
+  extra-download filenames are sanitized, empty-catalog Bugs send and a
+  missing Wear entry toast instead of crashing/doing nothing.
+- Same signer as v0.5.0/v0.4.2 — installs over, settings kept.
+  Permissions unchanged, still no `REQUEST_INSTALL_PACKAGES`.
+  Not device-tested yet.
+
+# Sleek Hub v0.5.0 — release notes
+
+- **Game Shelf is the new default layout** (Jan 2, 2027 pick, exactly as
+  the concept board — only the text is adapted to the catalog):
+  greeting header with search + update bell, animated aurora hero banner
+  ("N Updates / Ready", Update All), Recently Updated artwork shelf
+  (planet / blobs / crystals art, real app icons, pink Update pills),
+  Categories tiles with real counts (Apps / Modules / Tools / Wear),
+  Up Next rows (recent updates first), floating dock
+  (Home / Updates with badge / Library / Profile).
+- **Bento Library + Catalog Radar are full dev-made presets**
+  (Profile → Layout preset, applies live — not recolors):
+  Bento = glowing Updates / Installed / Verified / Modules tiles,
+  search on top, category chips with counts, Recent Updates rows with
+  outline Update pills / "✓ Up to date", bottom text tabs, no dock.
+  Radar = animated radar-sweep update check with center check,
+  "N Updates Found", category chips with counts, Latest Updates rows
+  with inline blue Update pills, boxed tab bar
+  (Catalog / Radar = check now / Library / Profile).
+- Search sits directly above the list it filters (Game Shelf: tap the
+  search circle), category tiles/chips filter the catalog, counts are
+  real (updates ready, installed, SHA-256-verified entries, module
+  extra downloads), recent updates sort first.
+- **Animated banner/background customization, all live:** background
+  preset (Aurora / Radar / Stars / Off), intensity (Low / Calm /
+  Bright), animation speed (Slow / Normal / Fast), animate on/off,
+  plus the existing themes, fades, corners, card style, compact and
+  ASCII banner options (ASCII banner now shows on other tabs when
+  enabled; home is the concept hero). Reset appearance to defaults
+  returns to Game Shelf. Upgrades keep every existing setting.
+- Wear + Bugs & Suggestions live under Profile; Hub + Wear updates and
+  installed/icon state live at the bottom of Library. Nothing removed.
+- Everything else unchanged: catalog fetch, `extraDownloads` second
+  buttons, install/update engine, no `REQUEST_INSTALL_PACKAGES`
+  (Play Protect fix), root `pm install` / Sleek Installer handoff,
+  SHA-256 + package/version/signer verification.
+- Same signer as v0.4.2 — installs over it, settings kept.
+  Permissions unchanged. Not device-tested yet: fresh install should
+  open on Game Shelf; switch presets in Profile → Layout preset.
+
 # Sleek Hub v0.4.2 — release notes
 
 - **Extra downloads in the app sheet.** Catalog entries can now carry
